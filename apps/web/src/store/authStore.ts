@@ -6,6 +6,7 @@ interface AuthState {
   user: UserProfile | null;
   token: string | null;
   setAuth: (user: UserProfile, token: string) => void;
+  updateUser: (patch: Partial<UserProfile>) => void;
   logout: () => void;
 }
 
@@ -15,6 +16,10 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       token: null,
       setAuth: (user, token) => set({ user, token }),
+      updateUser: (patch) =>
+        set((state) => ({
+          user: state.user ? { ...state.user, ...patch } : null,
+        })),
       logout: () => set({ user: null, token: null }),
     }),
     {

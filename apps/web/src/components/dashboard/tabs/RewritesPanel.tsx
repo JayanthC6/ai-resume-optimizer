@@ -256,7 +256,7 @@ export function RewritesPanel({
               className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
               style={{ background: 'rgba(255,255,255,0.06)', color: '#94a3b8' }}
             >
-              PDF Parsed
+              {originalFileUrl ? 'PDF Parsed' : originalText ? 'Resume Text' : 'Source'}
             </span>
           </div>
 

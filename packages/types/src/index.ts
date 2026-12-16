@@ -4,6 +4,61 @@ export interface UserProfile {
   fullName?: string;
   subscription: 'free' | 'pro';
   creditsRemaining?: number;
+  onboardingCompleted?: boolean;
+  profileData?: OnboardingProfileInput | null;
+}
+
+export interface OnboardingExperienceInput {
+  company: string;
+  title: string;
+  location?: string;
+  startDate?: string;
+  endDate?: string;
+  description: string;
+}
+
+export interface OnboardingEducationInput {
+  institution: string;
+  degree: string;
+  location?: string;
+  startDate?: string;
+  endDate?: string;
+  gpa?: string;
+}
+
+export interface OnboardingProjectInput {
+  name: string;
+  technologies: string[];
+  description: string;
+  link?: string;
+}
+
+export interface OnboardingProfileInput {
+  fullName: string;
+  email: string;
+  phone?: string;
+  location?: string;
+  linkedin?: string;
+  github?: string;
+  portfolio?: string;
+  targetRoles: string[];
+  experienceLevel?: 'student_fresher' | 'junior' | 'mid' | 'senior';
+  headline?: string;
+  summaryNotes?: string;
+  skills: string[];
+  experience: OnboardingExperienceInput[];
+  education: OnboardingEducationInput[];
+  projects: OnboardingProjectInput[];
+  achievements?: string[];
+}
+
+export interface BuiltResumeSummary {
+  resumeId: string;
+  originalFilename: string;
+  rawText: string;
+  structuredResume?: StructuredResume | null;
+  targetRoles?: string[];
+  createdAt: string;
 }
 
 export interface AuthResponse {

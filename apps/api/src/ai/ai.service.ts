@@ -4,7 +4,9 @@ import {
   ExtractedLink,
   GithubAnalyzerResult,
   InterviewQuestionSet,
+  OnboardingProfileInput,
   SkillGapRoadmap,
+  StructuredResume,
 } from '@repo/types';
 
 @Injectable()
@@ -1463,6 +1465,207 @@ Output MUST be valid JSON using this exact schema:
       const message = String(error?.message || error || 'Unknown AI error');
       this.logger.error('Outreach generation failed', message);
       throw new Error(`AI processing failed: ${message}`);
+    }
+  }
+
+  private buildFallbackStructuredResume(
+    profile: OnboardingProfileInput,
+  ): StructuredResume {
+    const cleanSkills = (profile.skills || [])
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const targetRoleLabel =
+      (profile.targetRoles || []).filter(Boolean).join(' / ') ||
+      'Software Engineer';
+
+    const summary =
+      profile.summaryNotes?.trim() ||
+      `Motivated ${profile.experienceLevel === 'student_fresher' ? 'entry-level candidate' : 'professional'} targeting ${targetRoleLabel} roles, bringing hands-on experience with ${cleanSkills.slice(0, 5).join(', ') || 'modern technologies'}.`;
+
+    return {
+      personalInfo: {
+        name: profile.fullName?.trim() || 'Candidate',
+        email: profile.email?.trim() || '',
+        phone: profile.phone?.trim() || '',
+        location: profile.location?.trim() || '',
+        linkedin: profile.linkedin?.trim() || '',
+        github: profile.github?.trim() || '',
+        portfolio: profile.portfolio?.trim() || '',
+        additionalLinks: [],
+      },
+      summary,
+      experience: (profile.experience || [])
+        .filter((e) => e.company?.trim() || e.title?.trim())
+        .map((e) => ({
+          company: e.company?.trim() || '',
+          title: e.title?.trim() || '',
+          location: e.location?.trim() || '',
+          startDate: e.startDate?.trim() || '',
+          endDate: e.endDate?.trim() || 'Present',
+          bullets: (e.description || '')
+            .split(/\r?\n|•/)
+            .map((b) => b.trim())
+            .filter(Boolean),
+        })),
+      education: (profile.education || [])
+        .filter((ed) => ed.institution?.trim() || ed.degree?.trim())
+        .map((ed) => ({
+          institution: ed.institution?.trim() || '',
+          degree: ed.degree?.trim() || '',
+          location: ed.location?.trim() || '',
+          startDate: ed.startDate?.trim() || '',
+          endDate: ed.endDate?.trim() || '',
+          gpa: ed.gpa?.trim() || '',
+        })),
+      skills:
+        cleanSkills.length > 0
+          ? [{ category: 'Core Skills', items: cleanSkills }]
+          : [],
+      projects: (profile.projects || [])
+        .filter((p) => p.name?.trim())
+        .map((p) => ({
+          name: p.name.trim(),
+          technologies: (p.technologies || []).map((t) => t.trim()).filter(Boolean),
+          description: p.description?.trim() || '',
+          bullets: (p.description || '')
+            .split(/\r?\n|•/)
+            .map((b) => b.trim())
+            .filter(Boolean),
+          link: p.link?.trim() || '',
+        })),
+      achievements: (profile.achievements || [])
+        .map((a) => a.trim())
+        .filter(Boolean)
+        .map((a) => ({
+          label: 'Achievement',
+          text: a,
+        })),
+    };
+  }
+
+  async buildResumeFromProfile(
+    profile: OnboardingProfileInput,
+  ): Promise<StructuredResume> {
+    try {
+      const targetRolesText =
+        (profile.targetRoles || []).filter(Boolean).join(', ') ||
+        'Software Engineer';
+      const levelText = profile.experienceLevel || 'junior';
+
+      const prompt = `
+You are an expert ATS resume writer and career coach.
+Build a clean, single-page, ATS-optimized structured resume from the candidate's raw profile details below.
+
+CRITICAL RULES:
+1. STRICT TRUTHFULNESS & ZERO FABRICATION:
+   - ONLY use skills, companies, institutions, degrees, dates, projects, and URLs explicitly provided in the candidate's input.
+   - NEVER invent employers, degrees, dates, metrics, percentages, or URLs that were not provided.
+   - If the candidate gave rough descriptions for experience or projects, rewrite them into crisp, high-impact, action-verb bullet points without inventing fake statistics.
+2. TARGET ROLE ALIGNMENT:
+   - Tailor the professional summary (2-3 concise sentences, no fluff buzzwords like "visionary" or "proven track record") and bullet framing toward these target roles: ${targetRolesText} (experience level: ${levelText}).
+3. SKILL GROUPING:
+   - Group ONLY the candidate's provided skills into logical categories (e.g., "Languages", "Frameworks & Libraries", "Databases & Tools", or "Core Competencies"). Never add skills they did not list.
+4. PRESERVE LINKS EXACTLY:
+   - Copy provided LinkedIn, GitHub, Portfolio, and Project URLs verbatim if present, otherwise leave empty string "".
+
+CANDIDATE INPUT PROFILE (JSON):
+${JSON.stringify(profile, null, 2)}
+
+Output MUST be valid JSON matching this schema exactly:
+{
+  "personalInfo": {
+    "name": "string",
+    "email": "string",
+    "phone": "string",
+    "location": "string",
+    "linkedin": "string",
+    "github": "string",
+    "portfolio": "string",
+    "additionalLinks": []
+  },
+  "summary": "string",
+  "experience": [
+    {
+      "company": "string",
+      "title": "string",
+      "location": "string",
+      "startDate": "string",
+      "endDate": "string",
+      "bullets": ["string"]
+    }
+  ],
+  "education": [
+    {
+      "institution": "string",
+      "degree": "string",
+      "location": "string",
+      "startDate": "string",
+      "endDate": "string",
+      "gpa": "string"
+    }
+  ],
+  "skills": [
+    {
+      "category": "string",
+      "items": ["string"]
+    }
+  ],
+  "projects": [
+    {
+      "name": "string",
+      "technologies": ["string"],
+      "description": "string",
+      "bullets": ["string"],
+      "link": "string"
+    }
+  ],
+  "achievements": [
+    {
+      "label": "string",
+      "text": "string"
+    }
+  ]
+}
+`;
+
+      const aiResult = await this.generateJson(prompt);
+      if (!aiResult || typeof aiResult !== 'object' || !aiResult.personalInfo) {
+        return this.buildFallbackStructuredResume(profile);
+      }
+
+      // Ensure personal links remain strictly grounded in user input
+      aiResult.personalInfo = {
+        name: aiResult.personalInfo.name || profile.fullName || 'Candidate',
+        email: profile.email || aiResult.personalInfo.email || '',
+        phone: profile.phone || aiResult.personalInfo.phone || '',
+        location: profile.location || aiResult.personalInfo.location || '',
+        linkedin: profile.linkedin?.trim() || '',
+        github: profile.github?.trim() || '',
+        portfolio: profile.portfolio?.trim() || '',
+        additionalLinks: Array.isArray(aiResult.personalInfo.additionalLinks)
+          ? aiResult.personalInfo.additionalLinks
+          : [],
+      };
+      aiResult.experience = Array.isArray(aiResult.experience)
+        ? aiResult.experience
+        : [];
+      aiResult.education = Array.isArray(aiResult.education)
+        ? aiResult.education
+        : [];
+      aiResult.skills = Array.isArray(aiResult.skills) ? aiResult.skills : [];
+      aiResult.projects = Array.isArray(aiResult.projects)
+        ? aiResult.projects
+        : [];
+      aiResult.achievements = Array.isArray(aiResult.achievements)
+        ? aiResult.achievements
+        : [];
+
+      return aiResult as StructuredResume;
+    } catch (error: any) {
+      this.logger.warn(
+        `AI buildResumeFromProfile fell back to deterministic builder: ${error?.message || error}`,
+      );
+      return this.buildFallbackStructuredResume(profile);
     }
   }
 }

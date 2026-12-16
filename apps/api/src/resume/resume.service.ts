@@ -1,15 +1,262 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 // @ts-ignore
 import PDFParser from 'pdf2json';
 import { getDocumentProxy } from 'unpdf';
-import { ExtractedLink } from '@repo/types';
+import {
+  ExtractedLink,
+  OnboardingProfileInput,
+  StructuredResume,
+} from '@repo/types';
 import { PrismaService } from '../prisma/prisma.service';
+import { AiService } from '../ai/ai.service';
 
 @Injectable()
 export class ResumeService {
   private readonly logger = new Logger(ResumeService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private aiService: AiService,
+  ) {}
+
+  private flattenStructuredResumeToText(resume: StructuredResume): string {
+    const lines: string[] = [];
+    const p = resume.personalInfo;
+
+    if (p?.name) lines.push(p.name);
+    const contactParts = [
+      p?.email,
+      p?.phone,
+      p?.location,
+      p?.linkedin,
+      p?.github,
+      p?.portfolio,
+    ].filter(Boolean);
+    if (contactParts.length > 0) lines.push(contactParts.join(' | '));
+
+    if (resume.summary) {
+      lines.push('', 'PROFESSIONAL SUMMARY', resume.summary);
+    }
+
+    if (resume.skills?.length) {
+      lines.push('', 'SKILLS');
+      for (const s of resume.skills) {
+        if (s.items?.length) {
+          lines.push(`${s.category}: ${s.items.join(', ')}`);
+        }
+      }
+    }
+
+    if (resume.experience?.length) {
+      lines.push('', 'EXPERIENCE');
+      for (const exp of resume.experience) {
+        lines.push(
+          `${exp.title} — ${exp.company}${exp.location ? ` (${exp.location})` : ''} [${exp.startDate || ''} - ${exp.endDate || 'Present'}]`,
+        );
+        for (const b of exp.bullets || []) {
+          lines.push(`• ${b}`);
+        }
+      }
+    }
+
+    if (resume.projects?.length) {
+      lines.push('', 'PROJECTS');
+      for (const proj of resume.projects) {
+        const tech = proj.technologies?.length
+          ? ` | ${proj.technologies.join(', ')}`
+          : '';
+        lines.push(`${proj.name}${tech}${proj.link ? ` (${proj.link})` : ''}`);
+        if (proj.description && (!proj.bullets || proj.bullets.length === 0)) {
+          lines.push(`• ${proj.description}`);
+        }
+        for (const b of proj.bullets || []) {
+          lines.push(`• ${b}`);
+        }
+      }
+    }
+
+    if (resume.education?.length) {
+      lines.push('', 'EDUCATION');
+      for (const ed of resume.education) {
+        lines.push(
+          `${ed.degree} — ${ed.institution}${ed.endDate ? ` (${ed.startDate ? `${ed.startDate} - ` : ''}${ed.endDate})` : ''}${ed.gpa ? ` | GPA: ${ed.gpa}` : ''}`,
+        );
+      }
+    }
+
+    if (resume.achievements?.length) {
+      lines.push('', 'ACHIEVEMENTS');
+      for (const ach of resume.achievements) {
+        lines.push(`• ${ach.label ? `${ach.label}: ` : ''}${ach.text}`);
+      }
+    }
+
+    return lines.join('\n').trim();
+  }
+
+  private extractLinksFromProfile(
+    profile: OnboardingProfileInput,
+  ): ExtractedLink[] {
+    const links: ExtractedLink[] = [];
+    if (profile.linkedin?.trim()) {
+      links.push({ label: 'LinkedIn', url: profile.linkedin.trim() });
+    }
+    if (profile.github?.trim()) {
+      links.push({ label: 'GitHub', url: profile.github.trim() });
+    }
+    if (profile.portfolio?.trim()) {
+      links.push({ label: 'Portfolio', url: profile.portfolio.trim() });
+    }
+    for (const proj of profile.projects || []) {
+      if (proj.link?.trim()) {
+        links.push({
+          label: proj.name || 'Project',
+          url: proj.link.trim(),
+        });
+      }
+    }
+    return links;
+  }
+
+  async buildFromProfile(userId: string, profile: OnboardingProfileInput) {
+    if (!profile?.fullName?.trim()) {
+      throw new BadRequestException('Full name is required to build a resume.');
+    }
+
+    const structuredResume = await this.aiService.buildResumeFromProfile(profile);
+    const rawText = this.flattenStructuredResumeToText(structuredResume);
+    const extractedLinks = this.extractLinksFromProfile(profile);
+
+    const safeName = profile.fullName
+      .trim()
+      .replace(/[^a-z0-9]+/gi, '_')
+      .replace(/^_+|_+$/g, '');
+    const originalFilename = `${safeName || 'Candidate'}_Built_Resume.pdf`;
+
+    const resume = await this.prisma.resume.create({
+      data: {
+        userId,
+        originalFilename,
+        s3Key: `generated/${userId}/${Date.now()}_profile.json`,
+        rawText,
+        parsedData: {
+          structuredResume,
+          extractedLinks,
+          source: 'profile_builder',
+          targetRoles: profile.targetRoles || [],
+        } as any,
+      },
+    });
+
+    const updatedUser = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        fullName: profile.fullName.trim(),
+        onboardingCompleted: true,
+        profileData: profile as any,
+      },
+    });
+
+    return {
+      resumeId: resume.id,
+      originalFilename: resume.originalFilename,
+      rawText,
+      structuredResume,
+      targetRoles: profile.targetRoles || [],
+      createdAt: resume.createdAt,
+      user: {
+        id: updatedUser.id,
+        email: updatedUser.email,
+        fullName: updatedUser.fullName,
+        subscription: updatedUser.subscription,
+        onboardingCompleted: true,
+        profileData: updatedUser.profileData,
+      },
+    };
+  }
+
+  async updateStructuredResume(
+    userId: string,
+    resumeId: string,
+    structuredResume: StructuredResume,
+  ) {
+    const existing = await this.prisma.resume.findFirst({
+      where: { id: resumeId, userId },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Resume not found');
+    }
+
+    const rawText = this.flattenStructuredResumeToText(structuredResume);
+    const prevParsed = (existing.parsedData as Record<string, any>) || {};
+
+    const updated = await this.prisma.resume.update({
+      where: { id: existing.id },
+      data: {
+        rawText,
+        parsedData: {
+          ...prevParsed,
+          structuredResume,
+        } as any,
+      },
+    });
+
+    return {
+      resumeId: updated.id,
+      originalFilename: updated.originalFilename,
+      rawText: updated.rawText,
+      structuredResume,
+      targetRoles: prevParsed.targetRoles || [],
+      createdAt: updated.createdAt,
+    };
+  }
+
+  async getLatestResume(userId: string) {
+    const resume = await this.prisma.resume.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!resume) return null;
+
+    const parsed = (resume.parsedData as Record<string, any>) || {};
+    return {
+      resumeId: resume.id,
+      originalFilename: resume.originalFilename,
+      rawText: resume.rawText || '',
+      structuredResume: parsed.structuredResume ?? null,
+      targetRoles: parsed.targetRoles ?? [],
+      source: parsed.source ?? 'pdf_upload',
+      createdAt: resume.createdAt,
+    };
+  }
+
+  async listResumes(userId: string) {
+    const resumes = await this.prisma.resume.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    });
+
+    return resumes.map((resume) => {
+      const parsed = (resume.parsedData as Record<string, any>) || {};
+      return {
+        resumeId: resume.id,
+        originalFilename: resume.originalFilename,
+        rawText: resume.rawText || '',
+        structuredResume: parsed.structuredResume ?? null,
+        targetRoles: parsed.targetRoles ?? [],
+        source: parsed.source ?? 'pdf_upload',
+        createdAt: resume.createdAt,
+      };
+    });
+  }
 
   async parseAndSave(userId: string, file: any) {
     try {

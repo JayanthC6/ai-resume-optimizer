@@ -8,6 +8,7 @@ const LoginPage = lazy(() => import('../pages/Login'));
 const RegisterPage = lazy(() => import('../pages/Register'));
 const ForgotPasswordPage = lazy(() => import('../pages/ForgotPassword'));
 const ResetPasswordPage = lazy(() => import('../pages/ResetPassword'));
+const OnboardingPage = lazy(() => import('../pages/Onboarding'));
 const DashboardPage = lazy(() => import('../pages/Dashboard'));
 const UserHomePage = lazy(() => import('../pages/UserHome'));
 
@@ -35,6 +36,14 @@ export const router = createBrowserRouter([
       { path: '/register', element: withSuspense(<RegisterPage />) },
       { path: '/forgot-password', element: withSuspense(<ForgotPasswordPage />) },
       { path: '/reset-password', element: withSuspense(<ResetPasswordPage />) },
+      {
+        path: '/onboarding',
+        element: withSuspense(
+          <ProtectedRoute>
+            <OnboardingPage />
+          </ProtectedRoute>
+        )
+      },
       {
         path: '/dashboard',
         element: withSuspense(

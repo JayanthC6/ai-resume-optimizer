@@ -16,6 +16,8 @@ model User {
   resetPasswordTokenHash      String?
   resetPasswordTokenExpiresAt DateTime?
   fullName        String?
+  onboardingCompleted Boolean @default(false)
+  profileData     Json?
   subscription    String   @default("free")
   isActive        Boolean  @default(true)
   createdAt       DateTime @default(now())

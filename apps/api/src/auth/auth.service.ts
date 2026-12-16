@@ -193,17 +193,39 @@ export class AuthService {
     }
   }
 
+  private formatUserProfile(user: any) {
+    return {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      subscription: user.subscription,
+      onboardingCompleted: Boolean(user.onboardingCompleted),
+      profileData: user.profileData ?? null,
+    };
+  }
+
   private generateToken(user: any) {
     const payload = { email: user.email, sub: user.id };
     return {
       accessToken: this.jwtService.sign(payload),
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        subscription: user.subscription,
-      },
+      user: this.formatUserProfile(user),
     };
+  }
+
+  async getProfile(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+    return this.formatUserProfile(user);
+  }
+
+  async skipOnboarding(userId: string) {
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: { onboardingCompleted: true },
+    });
+    return { user: this.formatUserProfile(user) };
   }
 
 

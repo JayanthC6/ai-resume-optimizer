@@ -77,9 +77,12 @@ export default function UserHome() {
               <p className="text-blue-100 text-lg mb-8">
                 Your AI-powered career intelligence center. Analyze resumes, discover skill gaps, and practice interviews to land your next dream role.
               </p>
-              <div className="flex flex-wrap gap-4">
+              <div className="flex flex-wrap gap-3">
                 <Button size="lg" variant="secondary" onClick={() => navigate('/dashboard?new=true')} className="font-semibold text-blue-600">
                   Analyze a resume
+                </Button>
+                <Button size="lg" variant="outline" onClick={() => navigate('/onboarding')} className="bg-white/10 border-white/30 text-white hover:bg-white/20 hover:text-white">
+                  Build / Edit Resume
                 </Button>
                 <Button size="lg" variant="outline" onClick={() => handleTabChange('job-market')} className="bg-transparent border-white/30 text-white hover:bg-white/10 hover:text-white">
                   Compare multiple jobs

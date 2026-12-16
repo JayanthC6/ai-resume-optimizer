@@ -5,6 +5,7 @@ import api from '../lib/api';
 import { jsPDF } from 'jspdf';
 import { Sparkles, AlertCircle } from 'lucide-react';
 import type {
+  BuiltResumeSummary,
   GithubAnalyzerResult,
   InterviewQuestionSet,
   OptimizationResponse,
@@ -73,7 +74,10 @@ export default function DashboardPage() {
   const [skillGapRoadmap, setSkillGapRoadmap] = useState<SkillGapRoadmap | null>(savedState?.skillGapRoadmap || null);
   const [interviewQuestionSet, setInterviewQuestionSet] = useState<InterviewQuestionSet | null>(savedState?.interviewQuestionSet || null);
   const [githubAnalyzer, setGithubAnalyzer] = useState<GithubAnalyzerResult | null>(savedState?.githubAnalyzer || null);
-  const [githubProfileUrl, setGithubProfileUrl] = useState(savedState?.githubProfileUrl || '');
+  const [githubProfileUrl, setGithubProfileUrl] = useState(
+    savedState?.githubProfileUrl || user?.profileData?.github || '',
+  );
+  const [savedResumes, setSavedResumes] = useState<Array<BuiltResumeSummary & { source?: string }>>([]);
 
   // UI state
   const [view, setView] = useState<'setup' | 'results'>(savedState?.view || 'setup');
@@ -153,6 +157,12 @@ export default function DashboardPage() {
         });
         currentResumeId = uploadRes.resumeId;
         setResumeId(currentResumeId);
+        setOriginalText(null); // Because we have the file for the iframe
+      } else if (!originalText && currentResumeId) {
+        const matched = savedResumes.find((r) => r.resumeId === currentResumeId);
+        if (matched?.rawText) {
+          setOriginalText(matched.rawText);
+        }
       }
 
       setRegeneratedResume(null);
@@ -163,8 +173,6 @@ export default function DashboardPage() {
         jobTitle,
         jobDescription,
       });
-
-      setOriginalText(null); // Because we have the file for the iframe
 
       setResult(analysisRes);
       setSkillGapRoadmap(analysisRes.skillGapRoadmap || null);
@@ -354,14 +362,66 @@ export default function DashboardPage() {
     setStatus('idle');
   };
 
+  const handleSelectSavedResume = (
+    selected: (BuiltResumeSummary & { source?: string }) | null,
+  ) => {
+    if (!selected) {
+      setResumeId(null);
+      setFileName('');
+      setOriginalText(null);
+      return;
+    }
+    setFile(null);
+    setResumeId(selected.resumeId);
+    setFileName(selected.originalFilename);
+    setOriginalText(selected.rawText || null);
+    if (!jobTitle && selected.targetRoles?.length) {
+      setJobTitle(selected.targetRoles[0]);
+    }
+  };
+
+  // Load saved / AI-built resumes for SetupView
+  useEffect(() => {
+    let mounted = true;
+    const requestedResumeId = searchParams.get('resumeId');
+
+    api
+      .get('/resume/list')
+      .then(({ data }) => {
+        if (!mounted || !Array.isArray(data)) return;
+        setSavedResumes(data);
+
+        if (requestedResumeId) {
+          const match = data.find((r: any) => r.resumeId === requestedResumeId);
+          if (match) {
+            handleSelectSavedResume(match);
+          }
+        } else if (!resumeId && !file && data.length > 0 && data[0].source === 'profile_builder') {
+          handleSelectSavedResume(data[0]);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   // Auto-navigate to results if result exists on mount or if query params specify a tab
   useEffect(() => {
     const isNew = searchParams.get('new');
     const tabParam = searchParams.get('tab') as TabKey | null;
     const analysisIdParam = searchParams.get('analysisId');
+    const resumeIdParam = searchParams.get('resumeId');
 
     if (isNew === 'true' || isNew === '1') {
       handleNewAnalysis();
+      if (resumeIdParam) {
+        const match = savedResumes.find((r) => r.resumeId === resumeIdParam);
+        if (match) {
+          handleSelectSavedResume(match);
+        }
+      }
       setSearchParams({});
       return;
     }
@@ -448,6 +508,9 @@ export default function DashboardPage() {
           onSubmit={handleUploadAndAnalyze}
           userName={user?.fullName || user?.email || undefined}
           onLogout={logout}
+          savedResumes={savedResumes}
+          selectedResumeId={resumeId}
+          onSelectSavedResume={handleSelectSavedResume}
         />
       </>
     );

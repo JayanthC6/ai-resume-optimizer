@@ -36,6 +36,9 @@ export class ResumeService {
       p?.linkedin,
       p?.github,
       p?.portfolio,
+      ...(p?.additionalLinks || []).map((l) =>
+        l?.label && l?.url ? `${l.label}: ${l.url}` : l?.url,
+      ),
     ].filter(Boolean);
     if (contactParts.length > 0) lines.push(contactParts.join(' | '));
 
@@ -111,6 +114,14 @@ export class ResumeService {
     }
     if (profile.portfolio?.trim()) {
       links.push({ label: 'Portfolio', url: profile.portfolio.trim() });
+    }
+    for (const extra of profile.additionalLinks || []) {
+      if (extra?.url?.trim()) {
+        links.push({
+          label: extra.label?.trim() || 'Profile',
+          url: extra.url.trim(),
+        });
+      }
     }
     for (const proj of profile.projects || []) {
       if (proj.link?.trim()) {

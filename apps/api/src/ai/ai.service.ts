@@ -1482,6 +1482,13 @@ Output MUST be valid JSON using this exact schema:
       profile.summaryNotes?.trim() ||
       `Motivated ${profile.experienceLevel === 'student_fresher' ? 'entry-level candidate' : 'professional'} targeting ${targetRoleLabel} roles, bringing hands-on experience with ${cleanSkills.slice(0, 5).join(', ') || 'modern technologies'}.`;
 
+    const cleanAdditionalLinks = (profile.additionalLinks || [])
+      .filter((l) => l?.url?.trim())
+      .map((l) => ({
+        label: l.label?.trim() || 'Profile',
+        url: l.url.trim(),
+      }));
+
     return {
       personalInfo: {
         name: profile.fullName?.trim() || 'Candidate',
@@ -1491,7 +1498,7 @@ Output MUST be valid JSON using this exact schema:
         linkedin: profile.linkedin?.trim() || '',
         github: profile.github?.trim() || '',
         portfolio: profile.portfolio?.trim() || '',
-        additionalLinks: [],
+        additionalLinks: cleanAdditionalLinks,
       },
       summary,
       experience: (profile.experience || [])
@@ -1566,7 +1573,7 @@ CRITICAL RULES:
 3. SKILL GROUPING:
    - Group ONLY the candidate's provided skills into logical categories (e.g., "Languages", "Frameworks & Libraries", "Databases & Tools", or "Core Competencies"). Never add skills they did not list.
 4. PRESERVE LINKS EXACTLY:
-   - Copy provided LinkedIn, GitHub, Portfolio, and Project URLs verbatim if present, otherwise leave empty string "".
+   - Copy provided LinkedIn, GitHub, Portfolio, Additional Profile Links (HackerRank, LeetCode, etc.), and Project URLs verbatim if present, otherwise leave empty string "".
 
 CANDIDATE INPUT PROFILE (JSON):
 ${JSON.stringify(profile, null, 2)}
@@ -1581,7 +1588,12 @@ Output MUST be valid JSON matching this schema exactly:
     "linkedin": "string",
     "github": "string",
     "portfolio": "string",
-    "additionalLinks": []
+    "additionalLinks": [
+      {
+        "label": "string (e.g. LeetCode, HackerRank, CodeChef)",
+        "url": "string"
+      }
+    ]
   },
   "summary": "string",
   "experience": [
@@ -1633,6 +1645,13 @@ Output MUST be valid JSON matching this schema exactly:
         return this.buildFallbackStructuredResume(profile);
       }
 
+      const cleanAdditionalLinks = (profile.additionalLinks || [])
+        .filter((l) => l?.url?.trim())
+        .map((l) => ({
+          label: l.label?.trim() || 'Profile',
+          url: l.url.trim(),
+        }));
+
       // Ensure personal links remain strictly grounded in user input
       aiResult.personalInfo = {
         name: aiResult.personalInfo.name || profile.fullName || 'Candidate',
@@ -1642,9 +1661,7 @@ Output MUST be valid JSON matching this schema exactly:
         linkedin: profile.linkedin?.trim() || '',
         github: profile.github?.trim() || '',
         portfolio: profile.portfolio?.trim() || '',
-        additionalLinks: Array.isArray(aiResult.personalInfo.additionalLinks)
-          ? aiResult.personalInfo.additionalLinks
-          : [],
+        additionalLinks: cleanAdditionalLinks,
       };
       aiResult.experience = Array.isArray(aiResult.experience)
         ? aiResult.experience

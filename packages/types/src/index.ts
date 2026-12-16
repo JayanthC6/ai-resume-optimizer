@@ -41,6 +41,7 @@ export interface OnboardingProfileInput {
   linkedin?: string;
   github?: string;
   portfolio?: string;
+  additionalLinks?: { label: string; url: string }[];
   targetRoles: string[];
   experienceLevel?: 'student_fresher' | 'junior' | 'mid' | 'senior';
   headline?: string;

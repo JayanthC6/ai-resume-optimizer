@@ -9,7 +9,6 @@ import {
   Check,
   Code2,
   Download,
-  FileCode2,
   FolderGit2,
   GraduationCap,
   LogOut,
@@ -32,7 +31,6 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { LatexResumeTemplate } from '@/components/dashboard/resume/LatexResumeTemplate';
 import { StructuredResumeTemplate } from '@/components/dashboard/resume/StructuredResumeTemplate';
-import { downloadLatexFile } from '@/lib/latexExport';
 import type {
   OnboardingEducationInput,
   OnboardingExperienceInput,
@@ -111,6 +109,9 @@ export default function OnboardingPage() {
   const [linkedin, setLinkedin] = useState(savedProfile?.linkedin || '');
   const [github, setGithub] = useState(savedProfile?.github || '');
   const [portfolio, setPortfolio] = useState(savedProfile?.portfolio || '');
+  const [additionalLinks, setAdditionalLinks] = useState<Array<{ label: string; url: string }>>(
+    savedProfile?.additionalLinks || [],
+  );
 
   const [targetRoles, setTargetRoles] = useState<string[]>(savedProfile?.targetRoles || []);
   const [roleInput, setRoleInput] = useState('');
@@ -194,6 +195,7 @@ export default function OnboardingPage() {
           if (p.linkedin) setLinkedin(p.linkedin);
           if (p.github) setGithub(p.github);
           if (p.portfolio) setPortfolio(p.portfolio);
+          if (p.additionalLinks?.length) setAdditionalLinks(p.additionalLinks);
           if (p.targetRoles?.length) setTargetRoles(p.targetRoles);
           if (p.experienceLevel) setExperienceLevel(p.experienceLevel);
           if (p.skills?.length) setSkills(p.skills);
@@ -288,6 +290,12 @@ export default function OnboardingPage() {
       linkedin: linkedin.trim(),
       github: github.trim(),
       portfolio: portfolio.trim(),
+      additionalLinks: additionalLinks
+        .filter((l) => l.url.trim())
+        .map((l) => ({
+          label: l.label.trim() || 'Profile',
+          url: l.url.trim(),
+        })),
       targetRoles,
       experienceLevel,
       summaryNotes: summaryNotes.trim(),
@@ -608,6 +616,88 @@ export default function OnboardingPage() {
                       className="h-10 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
                     />
                   </div>
+                </div>
+
+                {/* Coding & Competitive Profiles */}
+                <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        Coding &amp; Other Profiles
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Add LeetCode, HackerRank, CodeChef, Kaggle, GeeksforGeeks, etc.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {['LeetCode', 'HackerRank', 'CodeChef', 'Kaggle'].map((platform) => (
+                        <button
+                          key={platform}
+                          type="button"
+                          onClick={() =>
+                            setAdditionalLinks((prev) => [...prev, { label: platform, url: '' }])
+                          }
+                          className="rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 transition"
+                        >
+                          + {platform}
+                        </button>
+                      ))}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setAdditionalLinks((prev) => [...prev, { label: '', url: '' }])
+                        }
+                        className="h-7 rounded-full px-2.5 text-[11px] border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white"
+                      >
+                        <Plus className="h-3 w-3 mr-1" /> Custom Link
+                      </Button>
+                    </div>
+                  </div>
+
+                  {additionalLinks.length > 0 && (
+                    <div className="space-y-2.5">
+                      {additionalLinks.map((item, idx) => (
+                        <div key={idx} className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                          <Input
+                            value={item.label}
+                            onChange={(e) =>
+                              setAdditionalLinks((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, label: e.target.value } : row,
+                                ),
+                              )
+                            }
+                            placeholder="Platform (e.g. LeetCode)"
+                            className="h-10 sm:w-44 shrink-0 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                          />
+                          <Input
+                            value={item.url}
+                            onChange={(e) =>
+                              setAdditionalLinks((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, url: e.target.value } : row,
+                                ),
+                              )
+                            }
+                            placeholder="https://leetcode.com/u/yourname"
+                            className="h-10 flex-1 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAdditionalLinks((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-500 hover:border-rose-300 dark:hover:border-rose-800 transition"
+                            title="Remove link"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1318,7 +1408,7 @@ export default function OnboardingPage() {
                       size="sm"
                       disabled={isSavingEdit}
                       onClick={handleSaveStructuredEdits}
-                      className="mt-2 w-full rounded-lg text-xs border-slate-300 dark:border-slate-700 dark:text-slate-200"
+                      className="mt-2 w-full rounded-lg text-xs border-slate-300 dark:border-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
                     >
                       <Save className="h-3.5 w-3.5 mr-1.5" />
                       {isSavingEdit ? 'Saving…' : 'Save Summary Edit'}
@@ -1334,15 +1424,6 @@ export default function OnboardingPage() {
                     >
                       <Download className="h-4 w-4 mr-2" />
                       Download PDF
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => downloadLatexFile(structuredResume)}
-                      className="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:text-slate-200 h-10 text-xs font-semibold"
-                    >
-                      <FileCode2 className="h-4 w-4 mr-2 text-blue-500" />
-                      Download LaTeX (.tex)
                     </Button>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
                       Tip: Choose <strong>Save as PDF</strong> in the print dialog so links remain clickable.

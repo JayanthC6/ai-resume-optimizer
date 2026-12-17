@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Mic, MicOff, Code2, Crosshair, FileText, Timer, LogOut } from 'lucide-react';
-import type { InterviewMessage } from '@repo/types';
+import type { InterviewLiveScores, InterviewMessage } from '@repo/types';
 import ReactMarkdown from 'react-markdown';
 
 interface Props {
@@ -15,6 +15,7 @@ interface Props {
   durationMinutes: number;
   sessionId: string;
   focusClaim?: string | null;
+  liveScores?: InterviewLiveScores;
 }
 
 export function InterviewWorkspace({
@@ -28,6 +29,7 @@ export function InterviewWorkspace({
   sessionId,
   context,
   focusClaim,
+  liveScores,
 }: Props) {
   const [input, setInput] = useState('');
   const [remainingSeconds, setRemainingSeconds] = useState(durationMinutes * 60);
@@ -88,9 +90,15 @@ export function InterviewWorkspace({
   const secs = String(remainingSeconds % 60).padStart(2, '0');
   const urgent = remainingSeconds < 300;
 
-  /* Live analysis scores derived from message count */
-  const techScore = Math.min(95, 70 + messages.filter((m) => m.role === 'user').length * 2);
-  const commScore = Math.min(98, 80 + messages.filter((m) => m.role === 'user').length * 2);
+  const techScore = liveScores?.technicalScore ?? null;
+  const commScore = liveScores?.communicationScore ?? null;
+  const scoreTone = (val: number | null) => {
+    if (val === null) return { bar: 'bg-slate-300 dark:bg-slate-700', text: 'text-slate-400 dark:text-slate-500' };
+    if (val >= 80) return { bar: 'bg-emerald-600', text: 'text-emerald-600 dark:text-emerald-400' };
+    if (val >= 60) return { bar: 'bg-blue-600', text: 'text-blue-600 dark:text-blue-400' };
+    if (val >= 40) return { bar: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400' };
+    return { bar: 'bg-rose-600', text: 'text-rose-600 dark:text-rose-400' };
+  };
 
   return (
     <div className="flex h-[calc(100vh-56px)] bg-slate-50 dark:bg-[#0a0f1a] text-slate-900 dark:text-white transition-colors overflow-hidden">
@@ -251,26 +259,46 @@ export function InterviewWorkspace({
       <div className="w-64 flex flex-col shrink-0 bg-white dark:bg-[#0d1117] border-l border-slate-200 dark:border-white/10 transition-colors">
         {/* Live Analysis */}
         <div className="p-4 border-b border-slate-200 dark:border-white/10">
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400 mb-4">Live Analysis</p>
+          <div className="flex items-center justify-between mb-4">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Live Analysis</p>
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+              AI Graded
+            </span>
+          </div>
           <div className="space-y-4">
             {[
               { label: 'Technical Accuracy', value: techScore },
               { label: 'Communication', value: commScore },
-            ].map((s) => (
-              <div key={s.label}>
-                <div className="flex justify-between text-xs mb-1.5 font-medium">
-                  <span className="text-slate-700 dark:text-slate-300">{s.label}</span>
-                  <span className="font-bold text-blue-600 dark:text-blue-400">{s.value}%</span>
+            ].map((s) => {
+              const tone = scoreTone(s.value);
+              return (
+                <div key={s.label}>
+                  <div className="flex justify-between text-xs mb-1.5 font-medium">
+                    <span className="text-slate-700 dark:text-slate-300">{s.label}</span>
+                    <span className={`font-bold ${tone.text}`}>
+                      {s.value !== null ? `${s.value}%` : 'Pending'}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full overflow-hidden bg-slate-100 dark:bg-white/10">
+                    <div
+                      className={`h-full rounded-full transition-all duration-700 ${tone.bar}`}
+                      style={{ width: `${s.value ?? 0}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2 rounded-full overflow-hidden bg-slate-100 dark:bg-white/10">
-                  <div
-                    className="h-full rounded-full transition-all duration-700 bg-blue-600"
-                    style={{ width: `${s.value}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
+          {liveScores?.feedback && (
+            <div className="mt-4 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 p-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Turn Note
+              </p>
+              <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                {liveScores.feedback}
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Resources */}

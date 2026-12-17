@@ -709,8 +709,18 @@ GitHub Account Context: ${githubContext}
     mode: string,
     language?: string,
     focusClaim?: string,
-  ) {
+    previousScores?: {
+      technicalScore?: number | null;
+      communicationScore?: number | null;
+    },
+  ): Promise<{
+    question: string;
+    technicalScore: number | null;
+    communicationScore: number | null;
+    feedback: string | null;
+  }> {
     try {
+      const hasUserTurn = history.some((m) => m.role === 'user');
       const focusInstruction = focusClaim
         ? `
 SPECIAL FOCUSED CROSS-EXAMINATION MODE:
@@ -720,6 +730,23 @@ You are specifically cross-examining the candidate on this exact resume claim / 
 - On follow-up turns, keep probing deeper into this specific claim (trade-offs, failure modes, security, scalability, metrics) until the candidate gives a genuinely detailed technical answer.
 `
         : '';
+
+      const scoringInstruction = hasUserTurn
+        ? `
+3. STRICT, HONEST LIVE PERFORMANCE SCORING (0-100):
+   Previous Scores: Technical=${previousScores?.technicalScore ?? 'null'}, Communication=${previousScores?.communicationScore ?? 'null'}.
+   Evaluate the candidate's cumulative performance based ONLY on actual answers given so far (DO NOT inflate scores automatically!):
+   - If the latest message is ONLY a casual greeting ("hi", "hello"), pause ("wait"), or clarification question WITHOUT answering the interview question yet: keep the previous scores unchanged (or null if none yet) and set feedback to null.
+   - If the candidate gives "idk", "no idea", wrong concepts, or a 1-line vague answer: score realistically LOW (Technical: 15-40, Communication: 30-55). If their latest answer was weaker than earlier ones, the score SHOULD decrease.
+   - If partial/surface-level without depth or trade-offs: Technical 45-68, Communication 55-72.
+   - If solid, accurate, and clear with concrete examples: Technical 70-84, Communication 74-86.
+   - If deep, structured (STAR / architecture / edge cases / metrics): Technical 85-98, Communication 87-98.
+   Provide a crisp 1-sentence "feedback" explaining what raised or held back their live score on this turn.
+`
+        : `
+3. INITIAL TURN SCORING:
+   No candidate answer has been given yet, so return "technicalScore": null, "communicationScore": null, "feedback": null.
+`;
 
       const systemPrompt = `
 You are an expert, empathetic Senior Technical Interviewer & Hiring Manager conducting an interactive live mock interview for the position of ${role}.
@@ -742,10 +769,13 @@ CONVERSATIONAL INTELLIGENCE & INTERVIEW PROTOCOL (Like ChatGPT / Claude in live 
    - Ask exactly ONE clear question at a time. Do not overwhelm the candidate with multiple questions in one turn.
    - Start with background / behavioral questions, then move to core technical concepts and practical real-world scenarios.
    - Scale complexity progressively based on how well they answered previous questions.
-
+${scoringInstruction}
 Output MUST be valid JSON:
 {
-  "question": "string (your natural conversational response and question/follow-up)"
+  "question": "string (your natural conversational response and question/follow-up)",
+  "technicalScore": number | null,
+  "communicationScore": number | null,
+  "feedback": "string | null (max 18 words explaining live score evaluation)"
 }
 
 CHAT HISTORY:
@@ -753,7 +783,26 @@ ${JSON.stringify(history)}
 `;
 
       const result = await this.generateJson(systemPrompt);
-      return result.question;
+      const clampScore = (val: unknown): number | null => {
+        if (val === null || val === undefined || val === '') return null;
+        const num = Number(val);
+        if (Number.isNaN(num)) return null;
+        return Math.max(0, Math.min(100, Math.round(num)));
+      };
+
+      return {
+        question: result.question,
+        technicalScore: hasUserTurn
+          ? (clampScore(result.technicalScore) ?? previousScores?.technicalScore ?? null)
+          : null,
+        communicationScore: hasUserTurn
+          ? (clampScore(result.communicationScore) ?? previousScores?.communicationScore ?? null)
+          : null,
+        feedback:
+          hasUserTurn && typeof result.feedback === 'string' && result.feedback.trim()
+            ? result.feedback.trim()
+            : null,
+      };
     } catch (error: any) {
       this.logger.error('Interview chat failed', error?.message || error);
       throw new Error('AI interview response failed');

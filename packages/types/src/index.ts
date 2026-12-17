@@ -332,11 +332,18 @@ export interface InterviewChatRequest {
   message: string;
 }
 
+export interface InterviewLiveScores {
+  technicalScore: number | null;
+  communicationScore: number | null;
+  feedback?: string | null;
+}
+
 export interface InterviewResponse {
   sessionId: string;
   message: InterviewMessage;
   status: 'active' | 'completed';
   evaluation?: InterviewEvaluation;
+  liveScores?: InterviewLiveScores;
 }
 
 export interface InterviewDurationRecommendation {

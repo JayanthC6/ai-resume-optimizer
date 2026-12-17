@@ -43,7 +43,7 @@ export class InterviewService {
     }
 
     // Generate first question
-    const firstQuestion = await this.aiService.generateInterviewResponse(
+    const firstTurn = await this.aiService.generateInterviewResponse(
       [],
       resume.rawText || '',
       data.jobDescription,
@@ -58,11 +58,19 @@ export class InterviewService {
       data: {
         sessionId: session.id,
         role: 'assistant',
-        content: firstQuestion,
+        content: firstTurn.question,
       },
     });
 
-    return { session, message };
+    return {
+      session,
+      message,
+      liveScores: {
+        technicalScore: null,
+        communicationScore: null,
+        feedback: null,
+      },
+    };
   }
 
   async recommendDuration(userId: string, data: InterviewStartRequest) {
@@ -119,7 +127,7 @@ export class InterviewService {
       { role: 'user', content: data.message },
     ];
 
-    const nextQuestion = await this.aiService.generateInterviewResponse(
+    const nextTurn = await this.aiService.generateInterviewResponse(
       history,
       resume?.rawText || '',
       session.jobDescription,
@@ -127,17 +135,44 @@ export class InterviewService {
       session.mode,
       session.language || undefined,
       focusClaim,
+      {
+        technicalScore: session.technicalScore,
+        communicationScore: session.communicationScore,
+      },
     );
+
+    if (
+      nextTurn.technicalScore !== null ||
+      nextTurn.communicationScore !== null
+    ) {
+      await this.prisma.interviewSession.update({
+        where: { id: session.id },
+        data: {
+          technicalScore: nextTurn.technicalScore ?? session.technicalScore,
+          communicationScore:
+            nextTurn.communicationScore ?? session.communicationScore,
+        },
+      });
+    }
 
     const assistantMessage = await this.prisma.interviewMessage.create({
       data: {
         sessionId: session.id,
         role: 'assistant',
-        content: nextQuestion,
+        content: nextTurn.question,
       },
     });
 
-    return { sessionId: session.id, message: assistantMessage, status: 'active' };
+    return {
+      sessionId: session.id,
+      message: assistantMessage,
+      status: 'active',
+      liveScores: {
+        technicalScore: nextTurn.technicalScore,
+        communicationScore: nextTurn.communicationScore,
+        feedback: nextTurn.feedback,
+      },
+    };
   }
 
   async endSession(userId: string, sessionId: string) {

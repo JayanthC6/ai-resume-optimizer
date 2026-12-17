@@ -6,6 +6,7 @@ import { CodingArena } from './CodingArena';
 import type {
   InterviewSession,
   InterviewMessage,
+  InterviewLiveScores,
   InterviewDurationRecommendation,
   CodingPracticeSet,
   CodingEvaluation,
@@ -41,6 +42,11 @@ export function InterviewBotPanel({
   // Session data
   const [session, setSession] = useState<InterviewSession | null>(null);
   const [messages, setMessages] = useState<InterviewMessage[]>([]);
+  const [liveScores, setLiveScores] = useState<InterviewLiveScores>({
+    technicalScore: null,
+    communicationScore: null,
+    feedback: null,
+  });
   const [config, setConfig] = useState<{
     mode: string;
     language: string;
@@ -118,6 +124,13 @@ export function InterviewBotPanel({
       });
       setSession(data.session);
       setMessages([data.message]);
+      setLiveScores(
+        data.liveScores || {
+          technicalScore: null,
+          communicationScore: null,
+          feedback: null,
+        },
+      );
       startTimer(setupConfig.durationMinutes);
       setActiveSubView('interview');
       setMainView('active');
@@ -164,6 +177,9 @@ export function InterviewBotPanel({
         message: content,
       });
       setMessages((prev) => [...prev, data.message]);
+      if (data.liveScores) {
+        setLiveScores(data.liveScores);
+      }
     } catch {
       toast({
         title: 'Message failed',
@@ -328,6 +344,7 @@ export function InterviewBotPanel({
         durationMinutes={config.durationMinutes}
         sessionId={session.id}
         focusClaim={activeFocusClaim}
+        liveScores={liveScores}
       />
     );
   }

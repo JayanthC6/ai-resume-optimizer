@@ -34,6 +34,7 @@ export class AnalysisService {
       },
       skillGapRoadmap: rewrites.skillGapRoadmap,
       interviewQuestionSet: rewrites.interviewQuestionSet,
+      skepticAudit: (analysis.gapAnalysis as any)?.skepticAudit,
     };
   }
 
@@ -517,5 +518,84 @@ export class AnalysisService {
       });
       return created.questions;
     }
+  }
+
+  async getSkepticAudit(userId: string, analysisId: string) {
+    const analysis = await this.prisma.analysis.findFirst({
+      where: { id: analysisId, resume: { userId } },
+      select: { gapAnalysis: true },
+    });
+
+    if (!analysis) {
+      throw new NotFoundException('Analysis not found');
+    }
+
+    return (analysis.gapAnalysis as any)?.skepticAudit ?? null;
+  }
+
+  async generateSkepticAudit(
+    userId: string,
+    analysisId: string,
+    forceRefresh = false,
+  ) {
+    const analysis = await this.prisma.analysis.findFirst({
+      where: { id: analysisId, resume: { userId } },
+      include: { resume: true },
+    });
+
+    if (!analysis) {
+      throw new NotFoundException('Analysis not found');
+    }
+
+    const existingGap = (analysis.gapAnalysis as Record<string, any>) || {};
+    if (!forceRefresh && existingGap.skepticAudit) {
+      return existingGap.skepticAudit;
+    }
+
+    const resumeText = analysis.resume?.rawText;
+    if (!resumeText) {
+      throw new BadRequestException('Resume text is missing');
+    }
+
+    const hash = createHash('sha256')
+      .update(`${userId}:${analysis.jobTitle}:${analysis.jobDescription}:${resumeText}`)
+      .digest('hex');
+    const cacheKey = `skeptic_audit:${hash}`;
+
+    if (!forceRefresh) {
+      const cached = await this.redisService.get(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        await this.prisma.analysis.update({
+          where: { id: analysis.id },
+          data: {
+            gapAnalysis: {
+              ...existingGap,
+              skepticAudit: parsed,
+            } as any,
+          },
+        });
+        return parsed;
+      }
+    }
+
+    const audit = await this.aiService.generateSkepticAudit(
+      resumeText,
+      analysis.jobTitle,
+      analysis.jobDescription,
+    );
+
+    await this.redisService.set(cacheKey, JSON.stringify(audit), 86400);
+    await this.prisma.analysis.update({
+      where: { id: analysis.id },
+      data: {
+        gapAnalysis: {
+          ...existingGap,
+          skepticAudit: audit,
+        } as any,
+      },
+    });
+
+    return audit;
   }
 }

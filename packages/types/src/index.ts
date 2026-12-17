@@ -239,6 +239,33 @@ export interface TeamAnalytics {
   highPerformers: number;
 }
 
+export interface SkepticRedFlag {
+  severity: 'critical' | 'warning' | 'minor';
+  category: string;
+  redFlag: string;
+  evidenceFromResume: string;
+  fixAction: string;
+  verbalDefense: string;
+}
+
+export interface BulletTrapItem {
+  bullet: string;
+  section: string;
+  riskLevel: 'high' | 'medium' | 'safe';
+  whyGrillable: string;
+  trapQuestions: string[];
+  strongDefenseOutline: string;
+}
+
+export interface SkepticAuditResult {
+  rejectionRiskScore: number;
+  committeeVerdict: 'Strong Pass' | 'Borderline — Expect Grilling' | 'High Rejection Risk';
+  committeeSummary: string;
+  redFlags: SkepticRedFlag[];
+  bulletTrapMap: BulletTrapItem[];
+  generatedAt?: string;
+}
+
 export interface OptimizationResponse {
   analysisId: string;
   id?: string;
@@ -251,6 +278,7 @@ export interface OptimizationResponse {
   skillGapRoadmap?: SkillGapRoadmap;
   interviewQuestionSet?: InterviewQuestionSet;
   githubAnalyzer?: GithubAnalyzerResult;
+  skepticAudit?: SkepticAuditResult;
   status: 'pending' | 'processing' | 'completed' | 'failed';
 }
 
@@ -296,6 +324,7 @@ export interface InterviewStartRequest {
   mode: 'Behavioral' | 'Technical' | 'Mixed';
   language?: string;
   durationMinutes?: number;
+  focusClaim?: string;
 }
 
 export interface InterviewChatRequest {

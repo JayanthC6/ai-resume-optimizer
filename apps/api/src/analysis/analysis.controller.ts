@@ -104,4 +104,22 @@ export class AnalysisController {
     const questions = await this.analysisService.generateReverseQuestions(req.user.id, id);
     return { questions };
   }
+
+  @Get(':id/skeptic-audit')
+  async getSkepticAudit(@Param('id') id: string, @Request() req: any) {
+    return this.analysisService.getSkepticAudit(req.user.id, id);
+  }
+
+  @Post(':id/skeptic-audit')
+  async generateSkepticAudit(
+    @Param('id') id: string,
+    @Body() body: { forceRefresh?: boolean } | undefined,
+    @Request() req: any,
+  ) {
+    return this.analysisService.generateSkepticAudit(
+      req.user.id,
+      id,
+      Boolean(body?.forceRefresh),
+    );
+  }
 }

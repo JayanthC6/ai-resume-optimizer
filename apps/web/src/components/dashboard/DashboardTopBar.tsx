@@ -18,6 +18,7 @@ const TAB_LABELS: Record<string, string> = {
   overview: 'Overview',
   keywords: 'Keywords',
   rewrites: 'Rewrites',
+  'skeptic-audit': 'Red-Flag Radar',
   roadmap: 'Skill Roadmap',
   interview: 'Q&A Prep',
   'mock-interview': 'Mock Interview',

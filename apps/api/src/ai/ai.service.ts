@@ -6,6 +6,7 @@ import {
   InterviewQuestionSet,
   OnboardingProfileInput,
   SkillGapRoadmap,
+  SkepticAuditResult,
   StructuredResume,
 } from '@repo/types';
 
@@ -707,13 +708,24 @@ GitHub Account Context: ${githubContext}
     role: string,
     mode: string,
     language?: string,
+    focusClaim?: string,
   ) {
     try {
+      const focusInstruction = focusClaim
+        ? `
+SPECIAL FOCUSED CROSS-EXAMINATION MODE:
+You are specifically cross-examining the candidate on this exact resume claim / bullet:
+"${focusClaim}"
+- On your VERY FIRST question (when history has no user messages yet), open directly by quoting/referencing this claim and asking a sharp, realistic engineering question to verify real ownership, architecture, edge cases, or trade-offs behind it.
+- On follow-up turns, keep probing deeper into this specific claim (trade-offs, failure modes, security, scalability, metrics) until the candidate gives a genuinely detailed technical answer.
+`
+        : '';
+
       const systemPrompt = `
 You are an expert, empathetic Senior Technical Interviewer & Hiring Manager conducting an interactive live mock interview for the position of ${role}.
 Target Mode: ${mode}
 ${language ? `Preferred Coding Language: ${language}` : ''}
-
+${focusInstruction}
 CONTEXT:
 JD: ${jobDescription}
 Resume: ${resumeText}
@@ -1683,6 +1695,114 @@ Output MUST be valid JSON matching this schema exactly:
         `AI buildResumeFromProfile fell back to deterministic builder: ${error?.message || error}`,
       );
       return this.buildFallbackStructuredResume(profile);
+    }
+  }
+
+  async generateSkepticAudit(
+    resumeText: string,
+    jobTitle: string,
+    jobDescription: string,
+  ): Promise<SkepticAuditResult> {
+    try {
+      const prompt = `
+You are an adversarial, brutally honest Hiring Committee Member & Staff Engineer performing a 10-second Red-Flag & Cross-Examination Audit on a candidate applying for: ${jobTitle}.
+
+Your job is NOT to flatter the candidate. Your job is to uncover:
+1. SILENT REJECTION RED FLAGS (Part 1 — "Hiring Committee Skeptic"):
+   What unspoken objections would make a recruiter or hiring manager reject this resume silently?
+   Look closely for:
+   - Unbacked Skills / Keyword Stuffing (skills listed in Skills section with ZERO proof in Experience or Projects)
+   - Missing Production/Deployment Proof (e.g. "built web apps" with no live link, metrics, tests, or scale)
+   - Scope / Ownership Ambiguity ("worked on...", "helped with..." without clear personal ownership)
+   - Role / Seniority Mismatch against the JD
+   - Short tenures, unexplained gaps, or vague buzzwords without evidence
+   For EVERY red flag, provide:
+   - a concrete "fixAction" (exact edit or proof to add on the resume)
+   - a crisp 2-sentence "verbalDefense" (how to defend it convincingly if challenged in an interview).
+
+2. RESUME CROSS-EXAMINATION TRAP MAP (Part 2 — "Bullet Defense Radar"):
+   Pick 5 to 7 specific actual claims/bullets/skills directly quoted from the candidate's resume below.
+   Rate each one's Interview Grill Risk:
+   - "high": Bold technical claim, security/AI/scale claim, or unbacked skill that senior engineers love to grill
+   - "medium": Standard project/work bullet that invites "how did you implement X?" follow-ups
+   - "safe": Solid, clear, grounded claim unlikely to trip the candidate up
+   For each item, provide:
+   - exact "bullet" text quoted from the resume
+   - "section" ("Experience", "Projects", "Skills", or "Summary")
+   - "whyGrillable" (1 sentence explaining the trap)
+   - 2 to 3 sharp "trapQuestions" an interviewer will ask on that exact claim
+   - "strongDefenseOutline" (key concepts, architecture decisions, or trade-offs a credible answer must include).
+
+CRITICAL ACCURACY RULE:
+Only reference skills, projects, companies, and lines actually present in the candidate's resume below. Never fabricate resume content.
+
+Target Role: ${jobTitle}
+Job Description:
+${jobDescription}
+
+Candidate Resume:
+${resumeText}
+
+Output MUST be valid JSON matching this schema exactly:
+{
+  "rejectionRiskScore": number (0 to 100, where 0 is zero red flags and 100 is almost certain silent rejection),
+  "committeeVerdict": "Strong Pass" | "Borderline — Expect Grilling" | "High Rejection Risk",
+  "committeeSummary": "string (2 blunt sentences summarizing the hiring committee's first impression)",
+  "redFlags": [
+    {
+      "severity": "critical" | "warning" | "minor",
+      "category": "string (e.g. Unbacked Skill, Missing Proof, Ownership Ambiguity, Seniority Fit)",
+      "redFlag": "string",
+      "evidenceFromResume": "string",
+      "fixAction": "string",
+      "verbalDefense": "string"
+    }
+  ],
+  "bulletTrapMap": [
+    {
+      "bullet": "string (exact claim/bullet from the resume)",
+      "section": "string (Experience | Projects | Skills | Summary)",
+      "riskLevel": "high" | "medium" | "safe",
+      "whyGrillable": "string",
+      "trapQuestions": ["string"],
+      "strongDefenseOutline": "string"
+    }
+  ]
+}
+`;
+
+      const aiResult = await this.generateJson(prompt);
+      const riskScore = Math.max(
+        0,
+        Math.min(100, Number(aiResult?.rejectionRiskScore ?? 45)),
+      );
+      const validVerdict =
+        aiResult?.committeeVerdict === 'Strong Pass' ||
+        aiResult?.committeeVerdict === 'Borderline — Expect Grilling' ||
+        aiResult?.committeeVerdict === 'High Rejection Risk'
+          ? aiResult.committeeVerdict
+          : riskScore >= 65
+            ? 'High Rejection Risk'
+            : riskScore >= 35
+              ? 'Borderline — Expect Grilling'
+              : 'Strong Pass';
+
+      return {
+        rejectionRiskScore: riskScore,
+        committeeVerdict: validVerdict,
+        committeeSummary:
+          aiResult?.committeeSummary ||
+          'Review the red flags and trap questions below to strengthen your defense before applying.',
+        redFlags: Array.isArray(aiResult?.redFlags) ? aiResult.redFlags : [],
+        bulletTrapMap: Array.isArray(aiResult?.bulletTrapMap)
+          ? aiResult.bulletTrapMap
+          : [],
+        generatedAt: new Date().toISOString(),
+      };
+    } catch (error: any) {
+      const message = String(error?.message || error || 'Unknown AI error');
+      this.logger.error('Skeptic audit generation failed', message);
+      throw new Error(`AI skeptic audit failed: ${message}`);
     }
   }
 }

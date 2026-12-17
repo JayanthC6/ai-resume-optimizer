@@ -20,6 +20,8 @@ class InterviewStartDto implements InterviewStartRequest {
   jobDescription!: string;
   mode!: 'Behavioral' | 'Technical' | 'Mixed';
   language?: string;
+  durationMinutes?: number;
+  focusClaim?: string;
 }
 
 class InterviewChatDto implements InterviewChatRequest {

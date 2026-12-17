@@ -31,6 +31,17 @@ export class InterviewService {
     const resume = await this.prisma.resume.findUnique({ where: { id: data.resumeId } });
     if (!resume) throw new NotFoundException('Resume not found');
 
+    const focusClaim = data.focusClaim?.trim() || undefined;
+    if (focusClaim) {
+      await this.prisma.interviewMessage.create({
+        data: {
+          sessionId: session.id,
+          role: 'system',
+          content: `[FOCUS_CLAIM]: ${focusClaim}`,
+        },
+      });
+    }
+
     // Generate first question
     const firstQuestion = await this.aiService.generateInterviewResponse(
       [],
@@ -39,6 +50,7 @@ export class InterviewService {
       data.jobTitle,
       data.mode,
       data.language || undefined,
+      focusClaim,
     );
 
     // Save assistant message
@@ -91,11 +103,20 @@ export class InterviewService {
     });
 
     const resume = await this.prisma.resume.findUnique({ where: { id: session.resumeId } });
-    
-    // Updated history for AI
+
+    const focusMsg = session.messages.find(
+      (m) => m.role === 'system' && m.content.startsWith('[FOCUS_CLAIM]: '),
+    );
+    const focusClaim = focusMsg
+      ? focusMsg.content.replace('[FOCUS_CLAIM]: ', '').trim()
+      : undefined;
+
+    // Updated history for AI (exclude internal system messages)
     const history = [
-      ...session.messages.map(m => ({ role: m.role, content: m.content })),
-      { role: 'user', content: data.message }
+      ...session.messages
+        .filter((m) => m.role !== 'system')
+        .map((m) => ({ role: m.role, content: m.content })),
+      { role: 'user', content: data.message },
     ];
 
     const nextQuestion = await this.aiService.generateInterviewResponse(
@@ -105,6 +126,7 @@ export class InterviewService {
       session.jobTitle,
       session.mode,
       session.language || undefined,
+      focusClaim,
     );
 
     const assistantMessage = await this.prisma.interviewMessage.create({

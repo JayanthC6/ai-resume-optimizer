@@ -17,6 +17,7 @@ import {
   MessageSquare,
   Mail,
   CheckSquare,
+  ShieldAlert,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -25,6 +26,7 @@ export type TabKey =
   | 'overview'
   | 'keywords'
   | 'rewrites'
+  | 'skeptic-audit'
   | 'roadmap'
   | 'interview'
   | 'portfolio'
@@ -48,6 +50,7 @@ const NAV_ITEMS: SidebarItem[] = [
   { key: 'overview',       label: 'Overview',         icon: FileEdit },
   { key: 'keywords',       label: 'Keywords',         icon: KeyRound },
   { key: 'rewrites',       label: 'Rewrites',         icon: FileEdit },
+  { key: 'skeptic-audit',  label: 'Red-Flag Radar',   icon: ShieldAlert },
   { key: 'roadmap',        label: 'Skill Roadmap',    icon: Map },
   { key: 'interview',      label: 'Q&A Prep',         icon: HelpCircle },
   { key: 'mock-interview', label: 'Mock Interview',   icon: Mic },

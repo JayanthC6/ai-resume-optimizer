@@ -30,6 +30,7 @@ import { JobMarketPanel } from '@/components/dashboard/tabs/JobMarketPanel';
 import { OutreachPanel } from '@/components/dashboard/tabs/OutreachPanel';
 import { ReverseQuestionsPanel } from '@/components/dashboard/tabs/ReverseQuestionsPanel';
 import { PlanTrackerPanel } from '@/components/dashboard/tabs/PlanTrackerPanel';
+import { SkepticAuditPanel } from '@/components/dashboard/tabs/SkepticAuditPanel';
 
 type ToastState = { type: 'success' | 'error'; message: string };
 
@@ -97,6 +98,7 @@ export default function DashboardPage() {
   const [isGeneratingRoadmap, setIsGeneratingRoadmap] = useState(false);
   const [isGeneratingInterview, setIsGeneratingInterview] = useState(false);
   const [isAnalyzingGithub, setIsAnalyzingGithub] = useState(false);
+  const [drillClaim, setDrillClaim] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -433,7 +435,7 @@ export default function DashboardPage() {
           setSearchParams({});
         });
       } else {
-        const requiresAnalysis = ['overview', 'keywords', 'rewrites', 'roadmap', 'interview'];
+        const requiresAnalysis = ['overview', 'keywords', 'rewrites', 'skeptic-audit', 'roadmap', 'interview'];
         
         if (requiresAnalysis.includes(tabParam) && !savedState?.resumeId) {
           api.get('/analysis/history').then(({ data }) => {
@@ -590,6 +592,17 @@ export default function DashboardPage() {
                 />
               )}
 
+              {activeTab === 'skeptic-audit' && result?.analysisId && (
+                <SkepticAuditPanel
+                  analysisId={result.analysisId}
+                  initialAudit={result.skepticAudit || null}
+                  onDrillBullet={(bullet) => {
+                    setDrillClaim(bullet);
+                    setActiveTab('mock-interview');
+                  }}
+                />
+              )}
+
               {activeTab === 'roadmap' && (
                 <RoadmapPanel
                   skillGapRoadmap={skillGapRoadmap}
@@ -612,6 +625,8 @@ export default function DashboardPage() {
                     resumeId={resumeId}
                     jobTitle={jobTitle}
                     jobDescription={jobDescription}
+                    drillClaim={drillClaim}
+                    onClearDrill={() => setDrillClaim(null)}
                   />
                 ) : (
                   <div className="flex h-full flex-col items-center justify-center text-slate-400 dark:text-slate-500">

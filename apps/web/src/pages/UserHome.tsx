@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { 
   FileText, KeyRound, FileEdit, Map, HelpCircle, 
-  Mic, FolderSearch, TrendingUp, AlertCircle, ArrowRight, Clock, LayoutDashboard
+  Mic, FolderSearch, TrendingUp, AlertCircle, ArrowRight, Clock, LayoutDashboard, ShieldAlert
 } from 'lucide-react';
 
 export default function UserHome() {
@@ -51,6 +51,7 @@ export default function UserHome() {
     { icon: TrendingUp, title: 'Market Gap', desc: 'Compare against multiple jobs.', tab: 'job-market' as TabKey },
     { icon: KeyRound, title: 'Keywords', desc: 'Optimize your ATS keywords.', tab: 'keywords' as TabKey },
     { icon: FileEdit, title: 'Rewrites', desc: 'AI-powered resume editing.', tab: 'rewrites' as TabKey },
+    { icon: ShieldAlert, title: 'Red-Flag Radar', desc: 'Spot rejection risks & interview traps.', tab: 'skeptic-audit' as TabKey },
     { icon: Map, title: 'Skill Roadmap', desc: '30-60-90 day learning plans.', tab: 'roadmap' as TabKey },
     { icon: HelpCircle, title: 'Q&A Prep', desc: 'Predict interview questions.', tab: 'interview' as TabKey },
     { icon: Mic, title: 'Mock Interview', desc: 'Practice with an AI recruiter.', tab: 'mock-interview' as TabKey },

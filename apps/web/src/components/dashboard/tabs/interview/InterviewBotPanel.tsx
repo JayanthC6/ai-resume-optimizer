@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { InterviewSetupPanel } from './InterviewSetupPanel';
 import { InterviewWorkspace } from './InterviewWorkspace';
 import { InterviewResults } from './InterviewResults';
@@ -17,17 +17,26 @@ interface Props {
   resumeId: string;
   jobTitle: string;
   jobDescription: string;
+  drillClaim?: string | null;
+  onClearDrill?: () => void;
 }
 
 type MainView = 'setup' | 'active' | 'results';
 type ActiveSubView = 'interview' | 'coding';
 
-export function InterviewBotPanel({ resumeId, jobTitle, jobDescription }: Props) {
+export function InterviewBotPanel({
+  resumeId,
+  jobTitle,
+  jobDescription,
+  drillClaim,
+  onClearDrill,
+}: Props) {
   const { toast } = useToast();
 
   // Main flow state
   const [mainView, setMainView] = useState<MainView>('setup');
   const [activeSubView, setActiveSubView] = useState<ActiveSubView>('interview');
+  const [activeFocusClaim, setActiveFocusClaim] = useState<string | null>(null);
 
   // Session data
   const [session, setSession] = useState<InterviewSession | null>(null);
@@ -92,9 +101,11 @@ export function InterviewBotPanel({ resumeId, jobTitle, jobDescription }: Props)
     language: string;
     voiceEnabled: boolean;
     durationMinutes: number;
+    focusClaim?: string;
   }) => {
     setLoading(true);
     setConfig(setupConfig);
+    setActiveFocusClaim(setupConfig.focusClaim || null);
     try {
       const { data } = await api.post('/analysis/interview-bot/start', {
         resumeId,
@@ -103,6 +114,7 @@ export function InterviewBotPanel({ resumeId, jobTitle, jobDescription }: Props)
         mode: setupConfig.mode,
         language: setupConfig.language,
         durationMinutes: setupConfig.durationMinutes,
+        focusClaim: setupConfig.focusClaim,
       });
       setSession(data.session);
       setMessages([data.message]);
@@ -119,6 +131,19 @@ export function InterviewBotPanel({ resumeId, jobTitle, jobDescription }: Props)
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!drillClaim) return;
+    const claim = drillClaim;
+    onClearDrill?.();
+    void handleStart({
+      mode: 'Technical',
+      language: 'JavaScript',
+      voiceEnabled: false,
+      durationMinutes: 15,
+      focusClaim: claim,
+    });
+  }, [drillClaim]);
 
   const handleSendMessage = async (content: string) => {
     if (!session) return;
@@ -211,6 +236,22 @@ export function InterviewBotPanel({ resumeId, jobTitle, jobDescription }: Props)
   // ── Render ──
 
   if (mainView === 'setup') {
+    if (loading && activeFocusClaim) {
+      return (
+        <div className="flex flex-col items-center justify-center min-h-[500px] space-y-4 text-center">
+          <div className="h-14 w-14 border-4 border-amber-500/20 border-t-amber-500 rounded-full animate-spin" />
+          <div className="space-y-1 max-w-lg px-4">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+              Preparing Cross-Examination Room…
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Locking AI interviewer onto claim: &ldquo;{activeFocusClaim}&rdquo;
+            </p>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <InterviewSetupPanel
         onStart={handleStart}
@@ -286,6 +327,7 @@ export function InterviewBotPanel({ resumeId, jobTitle, jobDescription }: Props)
         language={config.language}
         durationMinutes={config.durationMinutes}
         sessionId={session.id}
+        focusClaim={activeFocusClaim}
       />
     );
   }

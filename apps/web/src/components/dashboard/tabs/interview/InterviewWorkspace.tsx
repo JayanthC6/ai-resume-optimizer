@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Mic, MicOff, Code2, FileText, Timer, LogOut } from 'lucide-react';
+import { Mic, MicOff, Code2, Crosshair, FileText, Timer, LogOut } from 'lucide-react';
 import type { InterviewMessage } from '@repo/types';
 import ReactMarkdown from 'react-markdown';
 
@@ -14,6 +14,7 @@ interface Props {
   language: string;
   durationMinutes: number;
   sessionId: string;
+  focusClaim?: string | null;
 }
 
 export function InterviewWorkspace({
@@ -26,6 +27,7 @@ export function InterviewWorkspace({
   durationMinutes,
   sessionId,
   context,
+  focusClaim,
 }: Props) {
   const [input, setInput] = useState('');
   const [remainingSeconds, setRemainingSeconds] = useState(durationMinutes * 60);
@@ -137,6 +139,14 @@ export function InterviewWorkspace({
 
         {/* AI Avatar area */}
         <div className="flex flex-col items-center py-5 shrink-0 bg-slate-100/70 dark:bg-gradient-to-b dark:from-[#0d1117] dark:to-[#0a0f1a] border-b border-slate-200 dark:border-white/5">
+          {focusClaim && (
+            <div className="mx-6 mb-3 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200 max-w-2xl">
+              <Crosshair className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span className="truncate">
+                <strong>Cross-Examining Claim:</strong> &ldquo;{focusClaim}&rdquo;
+              </span>
+            </div>
+          )}
           <div className="h-20 w-20 rounded-full flex items-center justify-center text-4xl mb-2 bg-white dark:bg-[#161b27] border-2 border-slate-200 dark:border-white/10 shadow-sm dark:shadow-inner">
             🤖
           </div>
@@ -168,7 +178,7 @@ export function InterviewWorkspace({
             </div>
           )}
 
-          {messages.map((msg, idx) => (
+          {messages.filter((m) => m.role !== 'system').map((msg, idx) => (
             <div key={msg.id || idx} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
               <p className="text-[10px] font-bold uppercase tracking-widest mb-1.5 text-slate-500 dark:text-slate-400">
                 {msg.role === 'user' ? 'Candidate (You)' : 'HiredLens AI'}

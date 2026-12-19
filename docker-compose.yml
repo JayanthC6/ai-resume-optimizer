@@ -43,7 +43,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-ai_resume_db}?schema=public
       REDIS_URL: redis://redis:6379
-      PORT: ${PORT:-3000}
+      PORT: 3000
       JWT_SECRET: ${JWT_SECRET:-development_secret_key_change_in_production}
       AUTH_EXPIRATION: ${AUTH_EXPIRATION:-7d}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
@@ -53,8 +53,8 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-HiredLens <onboarding@resend.dev>}
-    ports:
-      - "${PORT:-3000}:3000"
+    expose:
+      - "3000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -74,11 +74,11 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
+        VITE_API_URL: ${VITE_API_URL:-/api}
         VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
     container_name: ai_resume_web
     ports:
-      - "5173:80"
+      - "${WEB_PORT:-5173}:80"
     depends_on:
       api:
         condition: service_healthy

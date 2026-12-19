@@ -20,8 +20,8 @@ RUN npm ci --legacy-peer-deps
 COPY packages/types/ ./packages/types/
 COPY apps/web/ ./apps/web/
 
-# Build the Vite app (pass in the API URL as a build arg)
-ARG VITE_API_URL=http://localhost:3000
+# Build the Vite app (pass in the API URL as a build arg; defaults to /api reverse proxy)
+ARG VITE_API_URL=/api
 ARG VITE_GOOGLE_CLIENT_ID=""
 ENV VITE_API_URL=$VITE_API_URL
 ENV VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID
@@ -34,11 +34,24 @@ FROM nginx:alpine AS production
 # Copy built assets
 COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
 
-# Nginx config that handles SPA routing
+# Nginx config that proxies /api/* to the internal API service and handles SPA routing
 RUN printf 'server {\n\
     listen 80;\n\
     root /usr/share/nginx/html;\n\
     index index.html;\n\
+    client_max_body_size 25M;\n\
+\n\
+    # Reverse proxy API calls internally to NestJS container\n\
+    location /api/ {\n\
+        proxy_pass http://api:3000/;\n\
+        proxy_http_version 1.1;\n\
+        proxy_set_header Host $host;\n\
+        proxy_set_header X-Real-IP $remote_addr;\n\
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n\
+        proxy_set_header X-Forwarded-Proto $scheme;\n\
+        proxy_read_timeout 180s;\n\
+        proxy_send_timeout 180s;\n\
+    }\n\
 \n\
     # SPA fallback\n\
     location / {\n\

@@ -146,16 +146,16 @@ export function InterviewWorkspace({
         </div>
 
         {/* AI Avatar area */}
-        <div className="flex flex-col items-center py-5 shrink-0 bg-slate-100/70 dark:bg-gradient-to-b dark:from-[#0d1117] dark:to-[#0a0f1a] border-b border-slate-200 dark:border-white/5">
+        <div className="flex flex-col items-center py-3 shrink-0 bg-slate-100/70 dark:bg-gradient-to-b dark:from-[#0d1117] dark:to-[#0a0f1a] border-b border-slate-200 dark:border-white/5">
           {focusClaim && (
-            <div className="mx-6 mb-3 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200 max-w-2xl">
+            <div className="mx-6 mb-2.5 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200 max-w-2xl">
               <Crosshair className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
               <span className="truncate">
                 <strong>Cross-Examining Claim:</strong> &ldquo;{focusClaim}&rdquo;
               </span>
             </div>
           )}
-          <div className="h-20 w-20 rounded-full flex items-center justify-center text-4xl mb-2 bg-white dark:bg-[#161b27] border-2 border-slate-200 dark:border-white/10 shadow-sm dark:shadow-inner">
+          <div className="h-14 w-14 rounded-full flex items-center justify-center text-2xl mb-1.5 bg-white dark:bg-[#161b27] border-2 border-slate-200 dark:border-white/10 shadow-sm dark:shadow-inner">
             🤖
           </div>
           {/* Voice bars */}
@@ -259,12 +259,42 @@ export function InterviewWorkspace({
       <div className="w-64 flex flex-col shrink-0 bg-white dark:bg-[#0d1117] border-l border-slate-200 dark:border-white/10 transition-colors">
         {/* Live Analysis */}
         <div className="p-4 border-b border-slate-200 dark:border-white/10">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between mb-3">
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Live Analysis</p>
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
               AI Graded
             </span>
           </div>
+
+          {(() => {
+            const userTurns = messages.filter((m) => m.role === 'user').length;
+            const avg =
+              techScore !== null && commScore !== null
+                ? Math.round((techScore + commScore) / 2)
+                : null;
+            const statusBadge =
+              avg === null
+                ? { label: 'Awaiting Answer', cls: 'bg-slate-100 text-slate-600 dark:bg-white/5 dark:text-slate-400' }
+                : avg >= 80
+                  ? { label: 'Strong Defense', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' }
+                  : avg >= 60
+                    ? { label: 'Solid Progress', cls: 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300' }
+                    : avg >= 40
+                      ? { label: 'Needs Depth', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300' }
+                      : { label: 'At Risk', cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300' };
+
+            return (
+              <div className="mb-4 flex items-center justify-between rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 px-3 py-2">
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusBadge.cls}`}>
+                  {statusBadge.label}
+                </span>
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {userTurns} {userTurns === 1 ? 'turn' : 'turns'}
+                </span>
+              </div>
+            );
+          })()}
+
           <div className="space-y-4">
             {[
               { label: 'Technical Accuracy', value: techScore },
@@ -290,7 +320,7 @@ export function InterviewWorkspace({
             })}
           </div>
           {liveScores?.feedback && (
-            <div className="mt-4 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 p-2.5">
+            <div className="mt-4 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 border-l-4 border-l-blue-500 p-2.5">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                 Turn Note
               </p>

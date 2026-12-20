@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useReactToPrint } from 'react-to-print';
 import {
   ArrowLeft,
@@ -98,10 +98,12 @@ function emptyExperience(): OnboardingExperienceInput {
 export default function OnboardingPage() {
   const { user, updateUser, logout } = useAuthStore();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const savedProfile = user?.profileData;
 
   const [step, setStep] = useState<number>(1);
+  const [studioTab, setStudioTab] = useState<'export' | 'edit'>('export');
   const [fullName, setFullName] = useState(savedProfile?.fullName || user?.fullName || '');
   const [email, setEmail] = useState(savedProfile?.email || user?.email || '');
   const [phone, setPhone] = useState(savedProfile?.phone || '');
@@ -222,6 +224,9 @@ export default function OnboardingPage() {
         if (data.structuredResume) {
           setBuiltResumeId(data.resumeId);
           setStructuredResume(data.structuredResume);
+          if (searchParams.get('step') === '4') {
+            setStep(4);
+          }
         }
       })
       .catch(() => {});
@@ -503,6 +508,12 @@ export default function OnboardingPage() {
                 </button>
               );
             })}
+          </div>
+          <div className="mx-auto mt-4 h-1.5 w-full max-w-xl overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 transition-all duration-500"
+              style={{ width: `${(step / 4) * 100}%` }}
+            />
           </div>
         </div>
 
@@ -1346,133 +1357,371 @@ export default function OnboardingPage() {
         {/* STEP 4: LIVE LATEX / PDF PREVIEW & EXPORT                      */}
         {/* ════════════════════════════════════════════════════════════════ */}
         {step === 4 && structuredResume && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 print:block">
-            {/* Left Controls */}
-            <div className="lg:col-span-4 space-y-5 print:hidden">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start print:block">
+            {/* Left Controls (Sticky on desktop) */}
+            <div className="lg:col-span-4 lg:sticky lg:top-20 space-y-4 print:hidden">
               <Card className="border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#161b27]">
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center gap-2 text-base text-slate-900 dark:text-white">
-                    <Code2 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                    Template &amp; Export
-                  </CardTitle>
+                <CardHeader className="pb-3 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="flex items-center gap-2 text-base text-slate-900 dark:text-white">
+                      <Code2 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                      Resume Studio
+                    </CardTitle>
+                    {targetRoles.length > 0 && (
+                      <span className="max-w-[150px] truncate rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                        {targetRoles[0]}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Export vs Inline Edit Switcher */}
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => setStudioTab('export')}
+                      className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                        studioTab === 'export'
+                          ? 'bg-white text-blue-600 shadow-sm dark:bg-slate-800 dark:text-blue-400'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Export &amp; Actions
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStudioTab('edit')}
+                      className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                        studioTab === 'edit'
+                          ? 'bg-white text-blue-600 shadow-sm dark:bg-slate-800 dark:text-blue-400'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Edit Sections
+                    </button>
+                  </div>
                 </CardHeader>
+
                 <CardContent className="space-y-4">
-                  {/* Template Toggle */}
-                  <div>
-                    <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Resume Layout
-                    </label>
-                    <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
-                      <button
-                        type="button"
-                        onClick={() => setTemplateMode('latex')}
-                        className={`rounded-lg py-2 text-xs font-bold transition ${
-                          templateMode === 'latex'
-                            ? 'bg-blue-600 text-white shadow'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        LaTeX Classic
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTemplateMode('standard')}
-                        className={`rounded-lg py-2 text-xs font-bold transition ${
-                          templateMode === 'standard'
-                            ? 'bg-blue-600 text-white shadow'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        Modern Standard
-                      </button>
+                  {studioTab === 'export' ? (
+                    <>
+                      {/* Template Toggle */}
+                      <div>
+                        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Resume Layout
+                        </label>
+                        <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+                          <button
+                            type="button"
+                            onClick={() => setTemplateMode('latex')}
+                            className={`rounded-lg py-2 text-xs font-bold transition ${
+                              templateMode === 'latex'
+                                ? 'bg-blue-600 text-white shadow'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            LaTeX Classic
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setTemplateMode('standard')}
+                            className={`rounded-lg py-2 text-xs font-bold transition ${
+                              templateMode === 'standard'
+                                ? 'bg-blue-600 text-white shadow'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            Modern Standard
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Quick Edit Summary */}
+                      <div>
+                        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Quick Edit Summary
+                        </label>
+                        <Textarea
+                          value={structuredResume.summary || ''}
+                          onChange={(e) =>
+                            setStructuredResume((prev) =>
+                              prev ? { ...prev, summary: e.target.value } : prev,
+                            )
+                          }
+                          className="min-h-[96px] text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isSavingEdit}
+                          onClick={handleSaveStructuredEdits}
+                          className="mt-2 w-full rounded-lg text-xs border-slate-300 dark:border-slate-700 dark:text-slate-200"
+                        >
+                          <Save className="h-3.5 w-3.5 mr-1.5" />
+                          {isSavingEdit ? 'Saving…' : 'Save Summary Edit'}
+                        </Button>
+                      </div>
+
+                      {/* Export Buttons */}
+                      <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-4">
+                        <Button
+                          type="button"
+                          onClick={() => handlePrint()}
+                          className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold h-10"
+                        >
+                          <Download className="h-4 w-4 mr-2" />
+                          Download PDF
+                        </Button>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                          Tip: Choose <strong>Save as PDF</strong> in the print dialog so links remain clickable.
+                        </p>
+                      </div>
+
+                      {/* Proceed to Workspace */}
+                      <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-4">
+                        <Button
+                          type="button"
+                          onClick={() =>
+                            navigate(
+                              builtResumeId
+                                ? `/dashboard?new=true&resumeId=${builtResumeId}`
+                                : '/dashboard?new=true',
+                            )
+                          }
+                          className="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold h-11 shadow-md shadow-emerald-600/20"
+                        >
+                          Analyze Against a Job
+                          <ArrowRight className="ml-2 h-4 w-4" />
+                        </Button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setStep(3)}
+                            className="text-xs text-slate-600 dark:text-slate-300"
+                          >
+                            <ArrowLeft className="h-3.5 w-3.5 mr-1" /> Edit Details
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => navigate('/home')}
+                            className="text-xs text-slate-600 dark:text-slate-300"
+                          >
+                            Go to Home
+                          </Button>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    /* ── Inline Resume Section Editor ── */
+                    <div className="space-y-4 max-h-[68vh] overflow-y-auto pr-1">
+                      {/* Header Info */}
+                      <div className="space-y-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Contact Info
+                        </p>
+                        <Input
+                          value={structuredResume.personalInfo?.name || ''}
+                          onChange={(e) =>
+                            setStructuredResume((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    personalInfo: { ...prev.personalInfo, name: e.target.value },
+                                  }
+                                : prev,
+                            )
+                          }
+                          placeholder="Full Name"
+                          className="h-9 text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <Input
+                            value={structuredResume.personalInfo?.phone || ''}
+                            onChange={(e) =>
+                              setStructuredResume((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      personalInfo: { ...prev.personalInfo, phone: e.target.value },
+                                    }
+                                  : prev,
+                              )
+                            }
+                            placeholder="Phone"
+                            className="h-9 text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                          />
+                          <Input
+                            value={structuredResume.personalInfo?.location || ''}
+                            onChange={(e) =>
+                              setStructuredResume((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      personalInfo: {
+                                        ...prev.personalInfo,
+                                        location: e.target.value,
+                                      },
+                                    }
+                                  : prev,
+                              )
+                            }
+                            placeholder="Location"
+                            className="h-9 text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Skills */}
+                      {(structuredResume.skills?.length ?? 0) > 0 && (
+                        <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Skills (Comma-Separated)
+                          </p>
+                          {structuredResume.skills.map((grp, idx) => (
+                            <div key={idx} className="space-y-1">
+                              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                {grp.category}
+                              </span>
+                              <Input
+                                value={(grp.items || []).join(', ')}
+                                onChange={(e) =>
+                                  setStructuredResume((prev) => {
+                                    if (!prev) return prev;
+                                    const nextSkills = prev.skills.map((s, i) =>
+                                      i === idx
+                                        ? {
+                                            ...s,
+                                            items: e.target.value
+                                              .split(',')
+                                              .map((x) => x.trim())
+                                              .filter(Boolean),
+                                          }
+                                        : s,
+                                    );
+                                    return { ...prev, skills: nextSkills };
+                                  })
+                                }
+                                className="h-9 text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Experience Bullets */}
+                      {(structuredResume.experience?.length ?? 0) > 0 && (
+                        <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-3">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Experience Bullets (1 per line)
+                          </p>
+                          {structuredResume.experience.map((exp, idx) => (
+                            <div key={idx} className="space-y-1">
+                              <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                                {exp.title} — {exp.company}
+                              </span>
+                              <Textarea
+                                value={(exp.bullets || []).join('\n')}
+                                onChange={(e) =>
+                                  setStructuredResume((prev) => {
+                                    if (!prev) return prev;
+                                    const nextExp = prev.experience.map((item, i) =>
+                                      i === idx
+                                        ? {
+                                            ...item,
+                                            bullets: e.target.value
+                                              .split('\n')
+                                              .map((l) => l.trim())
+                                              .filter(Boolean),
+                                          }
+                                        : item,
+                                    );
+                                    return { ...prev, experience: nextExp };
+                                  })
+                                }
+                                className="min-h-[84px] text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Project Bullets */}
+                      {(structuredResume.projects?.length ?? 0) > 0 && (
+                        <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-3">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Project Bullets (1 per line)
+                          </p>
+                          {(structuredResume.projects || []).map((proj, idx) => (
+                            <div key={idx} className="space-y-1">
+                              <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                                {proj.name}
+                              </span>
+                              <Textarea
+                                value={(proj.bullets || []).join('\n')}
+                                onChange={(e) =>
+                                  setStructuredResume((prev) => {
+                                    if (!prev) return prev;
+                                    const nextProj = (prev.projects || []).map((item, i) =>
+                                      i === idx
+                                        ? {
+                                            ...item,
+                                            bullets: e.target.value
+                                              .split('\n')
+                                              .map((l) => l.trim())
+                                              .filter(Boolean),
+                                          }
+                                        : item,
+                                    );
+                                    return { ...prev, projects: nextProj };
+                                  })
+                                }
+                                className="min-h-[76px] text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="sticky bottom-0 bg-white dark:bg-[#161b27] pt-2 pb-1 border-t border-slate-200 dark:border-slate-800 flex gap-2">
+                        <Button
+                          type="button"
+                          disabled={isSavingEdit}
+                          onClick={handleSaveStructuredEdits}
+                          className="flex-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold h-9"
+                        >
+                          <Save className="h-3.5 w-3.5 mr-1.5" />
+                          {isSavingEdit ? 'Saving…' : 'Save All Edits'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setStudioTab('export')}
+                          className="rounded-xl text-xs border-slate-300 dark:border-slate-700 dark:text-slate-200 h-9"
+                        >
+                          Done
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-
-                  {/* Quick Edit Summary */}
-                  <div>
-                    <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Quick Edit Summary
-                    </label>
-                    <Textarea
-                      value={structuredResume.summary || ''}
-                      onChange={(e) =>
-                        setStructuredResume((prev) =>
-                          prev ? { ...prev, summary: e.target.value } : prev,
-                        )
-                      }
-                      className="min-h-[100px] text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={isSavingEdit}
-                      onClick={handleSaveStructuredEdits}
-                      className="mt-2 w-full rounded-lg text-xs border-slate-300 dark:border-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
-                    >
-                      <Save className="h-3.5 w-3.5 mr-1.5" />
-                      {isSavingEdit ? 'Saving…' : 'Save Summary Edit'}
-                    </Button>
-                  </div>
-
-                  {/* Export Buttons */}
-                  <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-4">
-                    <Button
-                      type="button"
-                      onClick={() => handlePrint()}
-                      className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold h-10"
-                    >
-                      <Download className="h-4 w-4 mr-2" />
-                      Download PDF
-                    </Button>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                      Tip: Choose <strong>Save as PDF</strong> in the print dialog so links remain clickable.
-                    </p>
-                  </div>
-
-                  {/* Proceed to Workspace */}
-                  <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-4">
-                    <Button
-                      type="button"
-                      onClick={() =>
-                        navigate(
-                          builtResumeId
-                            ? `/dashboard?new=true&resumeId=${builtResumeId}`
-                            : '/dashboard?new=true',
-                        )
-                      }
-                      className="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold h-11 shadow-md shadow-emerald-600/20"
-                    >
-                      Analyze Against a Job
-                      <ArrowRight className="ml-2 h-4 w-4" />
-                    </Button>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setStep(3)}
-                        className="text-xs text-slate-600 dark:text-slate-300"
-                      >
-                        <ArrowLeft className="h-3.5 w-3.5 mr-1" /> Edit Details
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => navigate('/home')}
-                        className="text-xs text-slate-600 dark:text-slate-300"
-                      >
-                        Go to Home
-                      </Button>
-                    </div>
-                  </div>
+                  )}
                 </CardContent>
               </Card>
             </div>
 
             {/* Right Paper Preview */}
-            <div className="lg:col-span-8 print:w-full">
+            <div className="lg:col-span-8 print:w-full space-y-2.5">
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs dark:border-slate-800 dark:bg-[#161b27] print:hidden">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  Live Resume Sheet · {templateMode === 'latex' ? 'LaTeX Classic' : 'Modern Standard'}
+                </span>
+                <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  ● Clickable Links Enabled
+                </span>
+              </div>
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-200/70 dark:bg-slate-900/70 p-4 sm:p-6 overflow-x-auto print:border-none print:bg-transparent print:p-0">
                 <div
                   ref={printRef}

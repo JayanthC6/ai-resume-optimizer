@@ -29,6 +29,7 @@ export function SkepticAuditPanel({ analysisId, initialAudit, onDrillBullet }: P
   const [fetchingSaved, setFetchingSaved] = useState(!initialAudit);
   const [error, setError] = useState<string | null>(null);
   const [riskFilter, setRiskFilter] = useState<'all' | 'high' | 'medium' | 'safe'>('all');
+  const [sectionTab, setSectionTab] = useState<'all' | 'flags' | 'traps'>('all');
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   useEffect(() => {
@@ -282,9 +283,94 @@ export function SkepticAuditPanel({ analysisId, initialAudit, onDrillBullet }: P
         </div>
       )}
 
+      {/* ── Quick KPI & View Filter Strip ── */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => setSectionTab('flags')}
+          className={`flex items-center justify-between rounded-2xl border p-4 text-left transition ${
+            sectionTab === 'flags'
+              ? 'border-rose-400 bg-rose-50/70 dark:border-rose-700 dark:bg-rose-950/30'
+              : 'border-slate-200 bg-white hover:border-slate-300 dark:border-white/10 dark:bg-[#161b27] dark:hover:border-white/20'
+          }`}
+        >
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Critical Red Flags
+            </p>
+            <p className="mt-1 text-2xl font-extrabold text-rose-600 dark:text-rose-400">
+              {(audit.redFlags || []).filter((f) => f.severity === 'critical').length}
+              <span className="ml-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                / {audit.redFlags?.length || 0} total
+              </span>
+            </p>
+          </div>
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSectionTab('traps');
+            setRiskFilter('high');
+          }}
+          className={`flex items-center justify-between rounded-2xl border p-4 text-left transition ${
+            sectionTab === 'traps' && riskFilter === 'high'
+              ? 'border-amber-400 bg-amber-50/70 dark:border-amber-700 dark:bg-amber-950/30'
+              : 'border-slate-200 bg-white hover:border-slate-300 dark:border-white/10 dark:bg-[#161b27] dark:hover:border-white/20'
+          }`}
+        >
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              High Grill-Risk Claims
+            </p>
+            <p className="mt-1 text-2xl font-extrabold text-amber-600 dark:text-amber-400">
+              {(audit.bulletTrapMap || []).filter((t) => t.riskLevel === 'high').length}
+              <span className="ml-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                / {audit.bulletTrapMap?.length || 0} mapped
+              </span>
+            </p>
+          </div>
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+            <Crosshair className="h-5 w-5" />
+          </div>
+        </button>
+
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-[#161b27]">
+          <div className="w-full">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+              View Mode
+            </p>
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+              {[
+                { key: 'all', label: 'Both' },
+                { key: 'flags', label: 'Red Flags' },
+                { key: 'traps', label: 'Trap Map' },
+              ].map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setSectionTab(t.key as 'all' | 'flags' | 'traps')}
+                  className={`rounded-lg py-1.5 text-[11px] font-bold transition ${
+                    sectionTab === t.key
+                      ? 'bg-white text-blue-600 shadow-sm dark:bg-slate-800 dark:text-blue-400'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* ═══════════════════════════════════════════════════════════════ */}
       {/* PART 1: SILENT REJECTION RED FLAGS                             */}
       {/* ═══════════════════════════════════════════════════════════════ */}
+      {(sectionTab === 'all' || sectionTab === 'flags') && (
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -376,10 +462,12 @@ export function SkepticAuditPanel({ analysisId, initialAudit, onDrillBullet }: P
           </div>
         )}
       </section>
+      )}
 
       {/* ═══════════════════════════════════════════════════════════════ */}
       {/* PART 2: RESUME CROSS-EXAMINATION TRAP MAP                      */}
       {/* ═══════════════════════════════════════════════════════════════ */}
+      {(sectionTab === 'all' || sectionTab === 'traps') && (
       <section className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -411,7 +499,12 @@ export function SkepticAuditPanel({ analysisId, initialAudit, onDrillBullet }: P
         </div>
 
         <div className="space-y-4">
-          {filteredTraps.map((item, idx) => {
+          {filteredTraps.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500 dark:border-white/10 dark:bg-[#161b27] dark:text-slate-400">
+              No claims match the selected risk filter. Try switching to <strong>All Claims</strong>.
+            </div>
+          ) : (
+            filteredTraps.map((item, idx) => {
             const style = trapRiskStyle(item.riskLevel);
             return (
               <div
@@ -476,9 +569,11 @@ export function SkepticAuditPanel({ analysisId, initialAudit, onDrillBullet }: P
                 </div>
               </div>
             );
-          })}
+          })
+          )}
         </div>
       </section>
+      )}
     </div>
   );
 }

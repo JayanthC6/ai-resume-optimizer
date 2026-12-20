@@ -193,13 +193,20 @@ export function SetupView({
                     const isSelected = selectedResumeId === r.resumeId && !file;
                     const isBuilt = r.source === 'profile_builder';
                     return (
-                      <button
+                      <div
                         key={r.resumeId}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         onClick={() => onSelectSavedResume?.(r)}
-                        className={`w-full flex items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onSelectSavedResume?.(r);
+                          }
+                        }}
+                        className={`w-full cursor-pointer flex items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition ${
                           isSelected
-                            ? 'border-sky-500 bg-sky-50/80 dark:border-sky-500 dark:bg-sky-950/30'
+                            ? 'border-sky-500 bg-sky-50/80 ring-1 ring-sky-500/30 dark:border-sky-500 dark:bg-sky-950/30'
                             : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/50 dark:hover:border-slate-600'
                         }`}
                       >
@@ -235,10 +242,24 @@ export function SetupView({
                             </p>
                           </div>
                         </div>
-                        {isSelected && (
-                          <CheckCircle2 className="h-5 w-5 shrink-0 text-sky-600 dark:text-sky-400" />
-                        )}
-                      </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isBuilt && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate('/onboarding?step=4');
+                              }}
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-blue-400 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-blue-400 transition"
+                            >
+                              Preview / Edit
+                            </button>
+                          )}
+                          {isSelected && (
+                            <CheckCircle2 className="h-5 w-5 text-sky-600 dark:text-sky-400" />
+                          )}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -279,6 +300,18 @@ export function SetupView({
                     </Button>
                   </div>
                 </div>
+              )}
+              {savedResumes.length === 0 && (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Don&apos;t have a resume PDF yet?{' '}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/onboarding')}
+                    className="font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                  >
+                    Build one with AI in Resume Studio →
+                  </button>
+                </p>
               )}
             </div>
 

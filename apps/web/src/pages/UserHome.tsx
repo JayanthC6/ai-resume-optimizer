@@ -200,20 +200,26 @@ export default function UserHome() {
                   <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <LayoutDashboard className="w-5 h-5 text-slate-400" /> Tool Suite
                   </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                     {FEATURES.map(feat => {
                       const Icon = feat.icon;
+                      const isNew = feat.tab === 'skeptic-audit';
                       return (
                         <button 
                           key={feat.tab}
                           onClick={() => handleTabChange(feat.tab)}
-                          className="flex items-start gap-4 p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-blue-400 hover:shadow-md transition-all text-left group"
+                          className="relative flex items-start gap-3.5 p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-blue-400 hover:shadow-md transition-all text-left group"
                         >
-                          <div className="bg-slate-100 dark:bg-slate-800 p-3 rounded-lg text-blue-600 dark:text-blue-400 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                          {isNew && (
+                            <span className="absolute right-3 top-3 rounded-full bg-rose-100 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
+                              New
+                            </span>
+                          )}
+                          <div className="bg-slate-100 dark:bg-slate-800 p-2.5 rounded-lg text-blue-600 dark:text-blue-400 group-hover:bg-blue-600 group-hover:text-white transition-colors shrink-0">
                             <Icon className="w-5 h-5" />
                           </div>
-                          <div>
-                            <div className="font-semibold text-slate-900 dark:text-white mb-1 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm text-slate-900 dark:text-white mb-1 pr-8 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                               {feat.title}
                             </div>
                             <div className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
@@ -232,9 +238,9 @@ export default function UserHome() {
                 <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-6 text-center">How it works</h3>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                   {[
-                    { step: '1', title: 'Upload & Target', desc: 'Upload your current resume PDF and provide the specific job description you want to land.' },
-                    { step: '2', title: 'AI Analysis', desc: 'Our engine scores your resume for ATS compatibility and match rate, identifying critical missing keywords.' },
-                    { step: '3', title: 'Optimize & Prep', desc: 'Get AI-written bullet points, a personalized skill roadmap, and tailored interview questions.' }
+                    { step: '1', title: 'Build or Upload Resume', desc: 'Build a LaTeX-ready resume from your profile in Resume Studio or upload an existing PDF with your target JD.' },
+                    { step: '2', title: 'AI Analysis & Red-Flag Audit', desc: 'Score ATS fit, uncover missing keywords, and spot silent rejection risks and interview traps.' },
+                    { step: '3', title: 'Optimize & Practice', desc: 'Get AI bullet rewrites, a 30-60-90 roadmap, and AI-graded live mock interviews.' }
                   ].map(step => (
                     <div key={step.step} className="text-center space-y-3">
                       <div className="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/50 text-blue-600 flex items-center justify-center font-bold text-xl mx-auto">

@@ -290,12 +290,24 @@ export interface InterviewMessage {
   createdAt: Date | string;
 }
 
+export interface InterviewPracticeAction {
+  type: 'guide' | 'challenge' | 'drill';
+  label: string;
+  topic: string;
+  focusPrompt?: string;
+}
+
 export interface InterviewEvaluation {
   overall_score: number;
   technical_score: number;
   communication_score: number;
+  problem_solving_score?: number;
   core_strengths: string[];
   areas_for_improvement: string[];
+  verdict_summary?: string;
+  projected_score?: number;
+  delta_from_previous?: number | null;
+  recommended_practice?: InterviewPracticeAction[];
 }
 
 export interface InterviewSession {

@@ -6,6 +6,7 @@ interface Props {
   evaluation: InterviewEvaluation;
   session: InterviewSession;
   onRestart: () => void;
+  onPracticeWeakness?: (focusClaim: string, mode?: 'Behavioral' | 'Technical' | 'Mixed') => void;
 }
 
 /* ── Hexagon radar chart with theme-aware strokes ── */
@@ -69,16 +70,63 @@ function ScoreBar({ label, value, color = '#f97316' }: { label: string; value: n
   );
 }
 
-export function InterviewResults({ evaluation, session, onRestart }: Props) {
+export function InterviewResults({ evaluation, session, onRestart, onPracticeWeakness }: Props) {
   const overall = evaluation.overall_score ?? 0;
   const tech = evaluation.technical_score ?? 0;
   const comm = evaluation.communication_score ?? 0;
-  const ps = Math.round((tech + comm) / 2);
+  const ps = evaluation.problem_solving_score ?? Math.round((tech + comm) / 2);
+  const projected = evaluation.projected_score ?? Math.min(98, overall + 6);
+  const delta = evaluation.delta_from_previous;
 
   const sessionId = session.id?.slice(0, 6)?.toUpperCase() ?? 'HL8291';
 
   const strengths = evaluation.core_strengths ?? [];
   const improvements = evaluation.areas_for_improvement ?? [];
+
+  const verdictText =
+    evaluation.verdict_summary?.trim() ||
+    (overall >= 80
+      ? `Strong performance for ${session.jobTitle || 'Target Role'} interviews — refine the growth areas below for top-tier consistency.`
+      : overall >= 60
+        ? `Solid foundation for ${session.jobTitle || 'Target Role'} roles — targeted drills on the weak spots below will boost confidence.`
+        : `Developing readiness for ${session.jobTitle || 'Target Role'} interviews — review the targeted practice plan below before retrying.`);
+
+  const deltaDisplay =
+    delta === null || delta === undefined
+      ? { label: 'Session History:', value: 'First Completed Session', cls: 'bg-slate-100 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300' }
+      : delta > 0
+        ? { label: 'vs last:', value: `+${delta}% from last session`, cls: 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/40 text-emerald-700 dark:text-emerald-400' }
+        : delta < 0
+          ? { label: 'vs last:', value: `${delta}% from last session`, cls: 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/40 text-amber-700 dark:text-amber-400' }
+          : { label: 'vs last:', value: 'Same as last session', cls: 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-900/40 text-blue-700 dark:text-blue-400' };
+
+  const iconForType = (t: string) => {
+    if (t === 'guide') return BookOpen;
+    if (t === 'challenge') return Code2;
+    return Video;
+  };
+
+  const practiceItems =
+    evaluation.recommended_practice && evaluation.recommended_practice.length > 0
+      ? evaluation.recommended_practice.map((p) => ({
+          icon: iconForType(p.type),
+          label: p.label,
+          sub: p.topic,
+          focus: p.focusPrompt || p.topic,
+          mode: (p.type === 'challenge' ? 'Technical' : 'Mixed') as 'Technical' | 'Mixed',
+        }))
+      : (improvements.length > 0
+          ? improvements
+          : ['Deepen technical trade-offs', 'Use STAR structure for behavioral questions', 'Explain edge cases clearly']
+        )
+          .slice(0, 3)
+          .map((imp, idx) => ({
+            icon: idx === 0 ? BookOpen : idx === 1 ? Code2 : Video,
+            label: idx === 0 ? 'Focused Concept Review' : idx === 1 ? 'Targeted Technical Drill' : 'Behavioral Follow-Up Drill',
+            sub: imp,
+            focus: imp,
+            mode: (idx === 1 ? 'Technical' : 'Mixed') as 'Technical' | 'Mixed',
+          }));
 
   const handleDownload = () => {
     const doc = new jsPDF();
@@ -96,12 +144,6 @@ export function InterviewResults({ evaluation, session, onRestart }: Props) {
     improvements.forEach(s => { const l = doc.splitTextToSize(`- ${s}`, 180); doc.text(l, 14, y); y += l.length * 5; });
     doc.save(`interview-report-${session.id}.pdf`);
   };
-
-  const PRACTICE_ITEMS = [
-    { icon: BookOpen, label: 'Review Guide', sub: 'Kubernetes Security Best Practices' },
-    { icon: Code2, label: 'Practice Challenge', sub: 'Advanced Sliding Window Patterns' },
-    { icon: Video, label: 'Retake Drill', sub: 'Focused Communication Module' },
-  ];
 
   return (
     <div className="space-y-6 pb-10">
@@ -134,16 +176,16 @@ export function InterviewResults({ evaluation, session, onRestart }: Props) {
             <span className="text-2xl font-bold text-slate-400 dark:text-slate-500">/100</span>
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-4">
-            You performed better than <strong className="text-slate-900 dark:text-white font-bold">82%</strong> of candidates interviewed for <strong className="text-slate-900 dark:text-white font-bold">{session.jobTitle || 'Target Role'}</strong> roles this week.
+            {verdictText}
           </p>
-          <div className="flex gap-3">
+          <div className="flex gap-3 flex-wrap">
             <div className="px-3 py-2 rounded-xl text-xs bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/40 text-blue-700 dark:text-blue-400">
               <p className="text-[9px] text-slate-500 dark:text-slate-400 mb-0.5">Tier:</p>
               <p className="font-bold">{overall >= 80 ? 'Advanced' : overall >= 60 ? 'Intermediate' : 'Beginner'}</p>
             </div>
-            <div className="px-3 py-2 rounded-xl text-xs bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 text-amber-700 dark:text-amber-400">
-              <p className="text-[9px] text-slate-500 dark:text-slate-400 mb-0.5">vs last:</p>
-              <p className="font-bold">+4% from last session</p>
+            <div className={`px-3 py-2 rounded-xl text-xs border ${deltaDisplay.cls}`}>
+              <p className="text-[9px] text-slate-500 dark:text-slate-400 mb-0.5">{deltaDisplay.label}</p>
+              <p className="font-bold">{deltaDisplay.value}</p>
             </div>
           </div>
         </div>
@@ -151,7 +193,7 @@ export function InterviewResults({ evaluation, session, onRestart }: Props) {
         {/* Radar + bars */}
         <div className="rounded-2xl p-6 bg-white dark:bg-[#161b27] border border-slate-200 dark:border-white/10 shadow-sm dark:shadow-none">
           <div className="flex items-center gap-6">
-            <RadarHex scores={[comm / 100, tech / 100, ps / 100]} />
+            <RadarHex scores={[comm, tech, ps]} />
             <div className="flex-1 space-y-4">
               <ScoreBar label="Communication" value={comm} color="#f97316" />
               <ScoreBar label="Technical Depth" value={tech} color="#2563eb" />
@@ -220,28 +262,39 @@ export function InterviewResults({ evaluation, session, onRestart }: Props) {
       <div className="rounded-2xl px-8 py-7 relative overflow-hidden bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white shadow-xl border border-blue-900/30">
         <div className="pointer-events-none absolute right-0 top-0 h-full w-64 opacity-15 bg-[radial-gradient(circle_at_right_center,#2563eb,transparent_70%)]" />
 
-        <div className="mb-6">
+        <div className="mb-6 pr-14">
           <h2 className="text-2xl font-extrabold text-white mb-2">Master Your Weaknesses</h2>
           <p className="text-sm text-slate-300 max-w-xl leading-relaxed">
-            Our AI has generated a customised practice roadmap based on this session. Addressing these will increase your projected hireability score to <strong className="text-white font-bold">91%</strong>.
+            Our AI generated these targeted drills from your transcript. Addressing them can lift your projected readiness score to <strong className="text-white font-bold">{projected}%</strong>.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {PRACTICE_ITEMS.map((item) => {
+          {practiceItems.map((item, idx) => {
             const Icon = item.icon;
             return (
               <button
-                key={item.label}
-                className="flex items-center gap-4 rounded-xl p-4 text-left transition hover:bg-white/15 bg-white/10 border border-white/10 text-white"
+                key={`${item.label}-${idx}`}
+                type="button"
+                onClick={() =>
+                  onPracticeWeakness
+                    ? onPracticeWeakness(item.focus, item.mode)
+                    : onRestart()
+                }
+                className="flex items-center justify-between gap-4 rounded-xl p-4 text-left transition hover:bg-white/15 bg-white/10 border border-white/10 text-white group"
               >
-                <div className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0 bg-white/10 border border-white/10">
-                  <Icon className="h-4 w-4 text-blue-300" />
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0 bg-white/10 border border-white/10">
+                    <Icon className="h-4 w-4 text-blue-300" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-white">{item.label}</p>
+                    <p className="text-xs text-slate-300 mt-0.5 line-clamp-2">{item.sub}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm font-bold text-white">{item.label}</p>
-                  <p className="text-xs text-slate-300 mt-0.5">{item.sub}</p>
-                </div>
+                <span className="shrink-0 text-[11px] font-bold text-blue-300 opacity-80 group-hover:opacity-100">
+                  Practice →
+                </span>
               </button>
             );
           })}

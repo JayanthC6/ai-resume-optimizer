@@ -816,27 +816,79 @@ ${JSON.stringify(history)}
     role: string,
   ) {
     try {
+      const cleanTranscript = history.filter((m) => m.role !== 'system');
       const prompt = `
-You are a Senior Hiring Manager evaluating a completed mock interview.
-Analyze the following transcript against the JD and Resume.
+You are a Senior Hiring Manager evaluating a completed mock interview for ${role}.
+Analyze the following transcript strictly and honestly against the JD and Resume.
 
 JD: ${jobDescription}
 Resume: ${resumeText}
 
 TRANSCRIPT:
-${JSON.stringify(history)}
+${JSON.stringify(cleanTranscript)}
+
+RULES:
+- Base every score, strength, growth area, and practice recommendation strictly on the transcript above.
+- Do NOT invent generic topics unrelated to the interview (only recommend practice topics addressing real gaps observed in this session or the target JD).
+- "verdict_summary" should be 1 crisp, honest sentence summarizing readiness for ${role} without fabricating fake percentile numbers.
+- "projected_score" should be a realistic target score (between overall_score and 98) achievable once the recommended practice areas are improved.
+- "recommended_practice" must contain exactly 3 actionable items tailored to this candidate's weak spots:
+  * 1 with type "guide" (concept/story prep guide)
+  * 1 with type "challenge" (hands-on technical or coding focus)
+  * 1 with type "drill" (targeted mock interview drill)
 
 Output MUST be valid JSON matching this schema exactly:
 {
   "overall_score": number (0-100),
   "technical_score": number (0-100),
   "communication_score": number (0-100),
+  "problem_solving_score": number (0-100),
+  "verdict_summary": "string",
+  "projected_score": number (0-98),
   "core_strengths": string[],
-  "areas_for_improvement": string[]
+  "areas_for_improvement": string[],
+  "recommended_practice": [
+    {
+      "type": "guide" | "challenge" | "drill",
+      "label": "string (2-4 word card title, e.g. Behavioral Story Drill)",
+      "topic": "string (concise topic tailored to observed weakness)",
+      "focusPrompt": "string (specific topic/claim to practice in next mock interview)"
+    }
+  ]
 }
 `;
 
-      return await this.generateJson(prompt);
+      const res = await this.generateJson(prompt);
+      const overall = Math.max(0, Math.min(100, Math.round(Number(res?.overall_score ?? 0))));
+      const technical = Math.max(0, Math.min(100, Math.round(Number(res?.technical_score ?? 0))));
+      const communication = Math.max(0, Math.min(100, Math.round(Number(res?.communication_score ?? 0))));
+      const problemSolving = Math.max(
+        0,
+        Math.min(
+          100,
+          Math.round(Number(res?.problem_solving_score ?? Math.round((technical + communication) / 2))),
+        ),
+      );
+      const projected = Math.max(
+        overall,
+        Math.min(98, Math.round(Number(res?.projected_score ?? Math.min(96, overall + 6)))),
+      );
+
+      return {
+        ...res,
+        overall_score: overall,
+        technical_score: technical,
+        communication_score: communication,
+        problem_solving_score: problemSolving,
+        projected_score: projected,
+        core_strengths: Array.isArray(res?.core_strengths) ? res.core_strengths : [],
+        areas_for_improvement: Array.isArray(res?.areas_for_improvement)
+          ? res.areas_for_improvement
+          : [],
+        recommended_practice: Array.isArray(res?.recommended_practice)
+          ? res.recommended_practice
+          : [],
+      };
     } catch (error: any) {
       this.logger.error('Interview evaluation failed', error?.message || error);
       throw new Error('AI interview evaluation failed');

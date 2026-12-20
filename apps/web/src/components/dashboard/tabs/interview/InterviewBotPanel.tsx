@@ -290,9 +290,13 @@ export function InterviewBotPanel({
           </div>
         </div>
         <div className="text-center space-y-2">
-          <h3 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Compiling Evaluation Report</h3>
+          <h3 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+            {activeFocusClaim ? 'Preparing Focused Practice Room…' : 'Compiling Evaluation Report'}
+          </h3>
           <p className="text-slate-600 dark:text-slate-400 max-w-xs mx-auto">
-            AI is reviewing your performance metrics and communication scores...
+            {activeFocusClaim
+              ? `Tailoring drill around: "${activeFocusClaim}"`
+              : 'AI is reviewing your performance metrics and communication scores...'}
           </p>
         </div>
       </div>
@@ -305,6 +309,15 @@ export function InterviewBotPanel({
           setMessages([]);
           setSession(null);
           setConfig(null);
+        }}
+        onPracticeWeakness={(focusClaim, mode) => {
+          void handleStart({
+            mode: mode || 'Mixed',
+            language: config?.language || 'JavaScript',
+            voiceEnabled: config?.voiceEnabled ?? false,
+            durationMinutes: 15,
+            focusClaim,
+          });
         }}
       />
     ) : null;

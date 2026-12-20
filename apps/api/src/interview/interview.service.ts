@@ -187,12 +187,34 @@ export class InterviewService {
 
     const resume = await this.prisma.resume.findUnique({ where: { id: session.resumeId } });
 
+    const previousSession = await this.prisma.interviewSession.findFirst({
+      where: {
+        userId,
+        status: 'completed',
+        id: { not: sessionId },
+        overallScore: { not: null },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { overallScore: true },
+    });
+
     const evaluation = await this.aiService.evaluateInterview(
       session.messages.map(m => ({ role: m.role, content: m.content })),
       resume?.rawText || '',
       session.jobDescription,
       session.jobTitle,
     );
+
+    const deltaFromPrevious =
+      previousSession?.overallScore !== null &&
+      previousSession?.overallScore !== undefined
+        ? evaluation.overall_score - previousSession.overallScore
+        : null;
+
+    const reportPayload = {
+      ...evaluation,
+      delta_from_previous: deltaFromPrevious,
+    };
 
     const updatedSession = await this.prisma.interviewSession.update({
       where: { id: sessionId },
@@ -201,7 +223,7 @@ export class InterviewService {
         overallScore: evaluation.overall_score,
         technicalScore: evaluation.technical_score,
         communicationScore: evaluation.communication_score,
-        report: evaluation,
+        report: reportPayload as any,
       },
     });
 

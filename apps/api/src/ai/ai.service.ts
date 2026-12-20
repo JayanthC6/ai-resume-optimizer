@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import * as vm from 'vm';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import {
   ExtractedLink,
@@ -1207,12 +1208,242 @@ Output MUST be valid JSON matching this schema exactly:
     }
   }
 
+  private stripCodeCommentsAndStrings(
+    line: string,
+    language: string,
+    inBlockComment: boolean,
+    inTripleQuote: '"' | "'" | null,
+  ): {
+    cleaned: string;
+    inBlockComment: boolean;
+    inTripleQuote: '"' | "'" | null;
+    unclosedQuote?: string;
+  } {
+    const lang = language.trim().toLowerCase();
+    const isPython = lang === 'python' || lang === 'py';
+    const isSql = lang === 'sql';
+    let out = '';
+    let i = 0;
+    let activeQuote: '"' | "'" | '`' | null = null;
+
+    while (i < line.length) {
+      const ch = line[i];
+      const next = line[i + 1] || '';
+
+      if (inBlockComment) {
+        if (ch === '*' && next === '/') {
+          inBlockComment = false;
+          out += '  ';
+          i += 2;
+          continue;
+        }
+        out += ' ';
+        i++;
+        continue;
+      }
+
+      if (inTripleQuote) {
+        if (
+          line[i] === inTripleQuote &&
+          line[i + 1] === inTripleQuote &&
+          line[i + 2] === inTripleQuote
+        ) {
+          inTripleQuote = null;
+          out += '   ';
+          i += 3;
+          continue;
+        }
+        if (ch === '\\' && i + 1 < line.length) {
+          out += '  ';
+          i += 2;
+          continue;
+        }
+        out += ' ';
+        i++;
+        continue;
+      }
+
+      if (activeQuote) {
+        if (ch === '\\' && i + 1 < line.length) {
+          out += '  ';
+          i += 2;
+          continue;
+        }
+        if (ch === activeQuote) {
+          activeQuote = null;
+        }
+        out += ' ';
+        i++;
+        continue;
+      }
+
+      if (isPython && (ch === '"' || ch === "'") && next === ch && line[i + 2] === ch) {
+        inTripleQuote = ch;
+        out += '   ';
+        i += 3;
+        continue;
+      }
+
+      if (isPython && ch === '#') {
+        break;
+      }
+      if (isSql && ch === '-' && next === '-') {
+        break;
+      }
+      if (!isPython && ch === '/' && next === '/') {
+        break;
+      }
+      if (!isPython && ch === '/' && next === '*') {
+        inBlockComment = true;
+        out += '  ';
+        i += 2;
+        continue;
+      }
+
+      if (ch === '"' || ch === "'" || (!isPython && !isSql && ch === '`')) {
+        activeQuote = ch;
+        out += ' ';
+        i++;
+        continue;
+      }
+
+      out += ch;
+      i++;
+    }
+
+    const unclosedQuote =
+      activeQuote && activeQuote !== '`' ? activeQuote : undefined;
+
+    return { cleaned: out, inBlockComment, inTripleQuote, unclosedQuote };
+  }
+
+  private detectDeterministicSyntaxIssues(code: string, language: string): string[] {
+    if (!code || !code.trim()) {
+      return ['Editor is empty: write a valid solution before running or debugging.'];
+    }
+
+    const issues: string[] = [];
+    const lang = language.trim().toLowerCase();
+    const isPython = lang === 'python' || lang === 'py';
+    const isJavaScript = lang === 'javascript' || lang === 'js';
+
+    if (isJavaScript) {
+      try {
+        new vm.Script(code);
+      } catch (err: any) {
+        const msg = String(err?.message || 'Invalid JavaScript syntax');
+        if (!msg.includes('outside a module') && !msg.includes("Unexpected token 'export'")) {
+          const lineMatch = String(err?.stack || '').match(/evalmachine\.<anonymous>:(\d+)/);
+          const linePrefix = lineMatch ? `Line ${lineMatch[1]}: ` : '';
+          issues.push(`${linePrefix}SyntaxError: ${msg}`);
+        }
+      }
+    }
+
+    const lines = code.split(/\r?\n/);
+    const bracketStack: Array<{ ch: string; line: number }> = [];
+    const pairs: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
+    const openersFor: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+
+    let inBlockComment = false;
+    let inTripleQuote: '"' | "'" | null = null;
+    let pyHeaderExpectingIndent: { line: number; indent: number; keyword: string } | null = null;
+
+    for (let idx = 0; idx < lines.length; idx++) {
+      const lineNum = idx + 1;
+      const rawLine = lines[idx];
+      const depthBefore = bracketStack.length;
+
+      const {
+        cleaned,
+        inBlockComment: nextBlock,
+        inTripleQuote: nextTriple,
+        unclosedQuote,
+      } = this.stripCodeCommentsAndStrings(rawLine, language, inBlockComment, inTripleQuote);
+      inBlockComment = nextBlock;
+      inTripleQuote = nextTriple;
+
+      if (unclosedQuote) {
+        issues.push(`Line ${lineNum}: SyntaxError: Unclosed string literal (${unclosedQuote}).`);
+      }
+
+      for (const ch of cleaned) {
+        if (ch === '(' || ch === '[' || ch === '{') {
+          bracketStack.push({ ch, line: lineNum });
+        } else if (ch === ')' || ch === ']' || ch === '}') {
+          const top = bracketStack[bracketStack.length - 1];
+          if (!top || top.ch !== openersFor[ch]) {
+            issues.push(`Line ${lineNum}: SyntaxError: Unexpected or unmatched '${ch}'.`);
+          } else {
+            bracketStack.pop();
+          }
+        }
+      }
+
+      if (isPython) {
+        const trimmed = cleaned.trim();
+        const leadingIndent = (rawLine.match(/^(\s*)/)?.[1] || '').replace(/\t/g, '    ').length;
+
+        if (pyHeaderExpectingIndent && trimmed.length > 0 && depthBefore === 0) {
+          if (leadingIndent <= pyHeaderExpectingIndent.indent) {
+            issues.push(
+              `Line ${lineNum}: IndentationError: expected an indented block after '${pyHeaderExpectingIndent.keyword}' statement on line ${pyHeaderExpectingIndent.line}.`,
+            );
+          }
+          pyHeaderExpectingIndent = null;
+        }
+
+        const hasLineContinuation = trimmed.endsWith('\\');
+        if (trimmed.length > 0 && bracketStack.length === 0 && !hasLineContinuation) {
+          if (/^else\s+if\b/.test(trimmed)) {
+            issues.push(
+              `Line ${lineNum}: SyntaxError: Invalid 'else if' in Python (use 'elif' instead).`,
+            );
+          } else {
+            const headerMatch = trimmed.match(
+              /^(async\s+(?:def|for|with)|def|if|elif|else|for|while|try|except|finally|with|class)\b/,
+            );
+            if (headerMatch) {
+              const kw = headerMatch[1].replace(/\s+/g, ' ');
+              if (!trimmed.endsWith(':') && !/^[^:]*:\s*\S+/.test(trimmed)) {
+                issues.push(
+                  `Line ${lineNum}: SyntaxError: expected ':' after '${kw}' statement.`,
+                );
+              } else if (trimmed.endsWith(':')) {
+                pyHeaderExpectingIndent = { line: lineNum, indent: leadingIndent, keyword: kw };
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (pyHeaderExpectingIndent && issues.length === 0) {
+      issues.push(
+        `Line ${pyHeaderExpectingIndent.line}: IndentationError: expected an indented block after '${pyHeaderExpectingIndent.keyword}' statement.`,
+      );
+    }
+
+    if (inTripleQuote) {
+      issues.push(`SyntaxError: Unterminated triple-quoted string (${inTripleQuote.repeat(3)}).`);
+    }
+
+    for (const unclosed of bracketStack) {
+      issues.push(
+        `Line ${unclosed.line}: SyntaxError: Unclosed '${unclosed.ch}' (missing '${pairs[unclosed.ch]}').`,
+      );
+    }
+
+    return Array.from(new Set(issues));
+  }
+
   async evaluateCodingSubmission(
     question: string,
     code: string,
     language: string,
   ) {
     const isSql = language.trim().toUpperCase() === 'SQL';
+    const syntaxIssues = this.detectDeterministicSyntaxIssues(code, language);
     try {
       const prompt = isSql
         ? `
@@ -1266,25 +1497,43 @@ Output MUST be valid JSON exactly:
 }
 
 Constraints:
+- Strictly verify syntax first line-by-line (missing colons in Python, unclosed brackets/quotes, invalid keywords, compilation/parse errors).
+- If the code has ANY syntax error that prevents compilation or execution, score MUST be <= 20 and feedback MUST point out the exact syntax error.
 - score must be 0 to 100
 - feedback max 3 concise sentences
+${syntaxIssues.length > 0 ? `\nDeterministic compiler/syntax pre-check already flagged:\n${syntaxIssues.map((s) => `- ${s}`).join('\n')}\nEnsure the score is <= 20 and your feedback explains these syntax failures.` : ''}
 `;
 
       const result = await this.generateJson(prompt);
+      let finalScore = Math.max(0, Math.min(100, Number(result?.score) || 0));
+      const aiFeedback =
+        typeof result?.feedback === 'string'
+          ? result.feedback
+          : isSql
+            ? 'Your SQL query syntax is partially valid. Review column projections, JOIN conditions, and NULL handling.'
+            : 'Your solution is partially correct. Improve edge case handling and complexity explanation.';
+      const aiStrengths = Array.isArray(result?.strengths)
+        ? result.strengths.filter((s: unknown) => typeof s === 'string')
+        : [];
+      const aiImprovements = Array.isArray(result?.improvements)
+        ? result.improvements.filter((s: unknown) => typeof s === 'string')
+        : [];
+
+      if (syntaxIssues.length > 0) {
+        finalScore = Math.min(finalScore, 20);
+      }
+
+      const combinedImprovements = Array.from(new Set([...syntaxIssues, ...aiImprovements]));
+      const finalFeedback =
+        syntaxIssues.length > 0 && !/syntax|indent|colon|unclosed|parse/i.test(aiFeedback)
+          ? `Code fails syntax checks (${syntaxIssues[0]}). ${aiFeedback}`
+          : aiFeedback;
+
       return {
-        score: Math.max(0, Math.min(100, Number(result?.score) || 0)),
-        feedback:
-          typeof result?.feedback === 'string'
-            ? result.feedback
-            : isSql
-              ? 'Your SQL query syntax is partially valid. Review column projections, JOIN conditions, and NULL handling.'
-              : 'Your solution is partially correct. Improve edge case handling and complexity explanation.',
-        strengths: Array.isArray(result?.strengths)
-          ? result.strengths.filter((s: unknown) => typeof s === 'string')
-          : [],
-        improvements: Array.isArray(result?.improvements)
-          ? result.improvements.filter((s: unknown) => typeof s === 'string')
-          : [],
+        score: finalScore,
+        feedback: finalFeedback,
+        strengths: syntaxIssues.length > 0 ? [] : aiStrengths,
+        improvements: combinedImprovements,
         time_complexity:
           typeof result?.time_complexity === 'string'
             ? result.time_complexity
@@ -1390,6 +1639,7 @@ Output MUST be valid JSON exactly:
     language: string,
   ) {
     const isSql = language.trim().toUpperCase() === 'SQL';
+    const syntaxIssues = this.detectDeterministicSyntaxIssues(code, language);
     try {
       const prompt = isSql
         ? `
@@ -1427,6 +1677,7 @@ Language: ${language}
 
 Candidate Code:
 ${code.trim() ? code : '// empty'}
+${syntaxIssues.length > 0 ? `\nDeterministic syntax pre-check detected these errors (MUST be reported with has_issues: true):\n${syntaxIssues.map((s) => `- ${s}`).join('\n')}` : ''}
 
 Output MUST be valid JSON exactly:
 {
@@ -1437,14 +1688,33 @@ Output MUST be valid JSON exactly:
 }
 `;
       const result = await this.generateJson(prompt);
+      const aiIssues = Array.isArray(result?.issues)
+        ? result.issues.filter((i: unknown) => typeof i === 'string')
+        : [];
+      const mergedIssues = Array.from(new Set([...syntaxIssues, ...aiIssues]));
+      const aiSuggestions = Array.isArray(result?.suggestions)
+        ? result.suggestions.filter((s: unknown) => typeof s === 'string')
+        : [];
+      const mergedSuggestions =
+        syntaxIssues.length > 0 && aiSuggestions.length === 0
+          ? ['Fix the syntax/indentation error(s) listed above before running or evaluating your code.']
+          : aiSuggestions;
+
       return {
-        has_issues: Boolean(result?.has_issues ?? (Array.isArray(result?.issues) && result.issues.length > 0)),
-        issues: Array.isArray(result?.issues) ? result.issues.filter((i: unknown) => typeof i === 'string') : [],
-        suggestions: Array.isArray(result?.suggestions) ? result.suggestions.filter((s: unknown) => typeof s === 'string') : [],
+        has_issues: syntaxIssues.length > 0 || Boolean(result?.has_issues ?? mergedIssues.length > 0),
+        issues: mergedIssues,
+        suggestions: mergedSuggestions,
         fixed_code: typeof result?.fixed_code === 'string' ? result.fixed_code : undefined,
       };
     } catch (error: any) {
       this.logger.error('Coding debug failed', error?.message || error);
+      if (syntaxIssues.length > 0) {
+        return {
+          has_issues: true,
+          issues: syntaxIssues,
+          suggestions: ['Fix the syntax error(s) above before running your solution.'],
+        };
+      }
       if (isSql) {
         return {
           has_issues: false,

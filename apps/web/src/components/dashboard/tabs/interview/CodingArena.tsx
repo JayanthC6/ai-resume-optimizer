@@ -211,14 +211,21 @@ export function CodingArena({
     if (!activeQuestion || !code.trim()) return;
     const isSql = selectedLang === 'SQL';
     setIsEvaluating(true);
+    setDebugResult(null);
     setError(null);
     setTestOutput([`Compiling and running against test suite (${selectedLang})...`]);
     try {
       const r = await onEvaluateCode(activeQuestion.prompt, code, selectedLang);
       setEvaluation(r);
-      if (r.score >= 60) {
-        setSolvedSet(prev => new Set(prev).add(selectedIdx));
-      }
+      setSolvedSet(prev => {
+        const next = new Set(prev);
+        if (r.score >= 60) {
+          next.add(selectedIdx);
+        } else {
+          next.delete(selectedIdx);
+        }
+        return next;
+      });
       setTestOutput([
         `Running tests for ${activeQuestion.title} [${selectedLang}]...`,
         r.score >= 60
@@ -367,12 +374,20 @@ export function CodingArena({
       return;
     }
     setDebugLoading(true);
+    setEvaluation(null);
     setError(null);
     setTestOutput([`Debugging code for syntax and logic issues in ${selectedLang}...`]);
     try {
       if (onDebugCode) {
         const result = await onDebugCode(activeQuestion.prompt, code, selectedLang);
         setDebugResult(result);
+        if (result.has_issues || result.issues.length > 0) {
+          setSolvedSet(prev => {
+            const next = new Set(prev);
+            next.delete(selectedIdx);
+            return next;
+          });
+        }
         if (result.issues.length > 0) {
           setTestOutput([
             `[DEBUGGER] Found ${result.issues.length} potential issue(s):`,
@@ -678,6 +693,11 @@ export function CodingArena({
                 value={code}
                 onChange={(v) => {
                   const val = v || '';
+                  if (val !== code) {
+                    setEvaluation(null);
+                    setDebugResult(null);
+                    setError(null);
+                  }
                   setCode(val);
                   setCodeCache(prev => ({
                     ...prev,

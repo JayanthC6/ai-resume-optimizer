@@ -28,7 +28,7 @@ function renderFormattedText(text: string) {
 }
 
 const SERIF_FONT_STACK =
-  "'Latin Modern Roman', 'CMU Serif', 'Computer Modern', Georgia, 'Times New Roman', serif";
+  "'Latin Modern Roman', 'CMU Serif', 'Computer Modern', 'Times New Roman', Times, serif";
 
 export const StructuredResumeTemplate = forwardRef<HTMLDivElement, Props>(({ data }, ref) => {
   const { personalInfo, summary, experience, education, skills, projects, achievements } = data || {};
@@ -150,6 +150,7 @@ export const StructuredResumeTemplate = forwardRef<HTMLDivElement, Props>(({ dat
             font-family: ${SERIF_FONT_STACK};
             font-size: 9.5pt;
             line-height: 1.25;
+            font-variant-numeric: lining-nums tabular-nums;
             color: black;
           }
           

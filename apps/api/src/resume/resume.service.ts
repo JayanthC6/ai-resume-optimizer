@@ -62,7 +62,7 @@ export class ResumeService {
           `${exp.title} — ${exp.company}${exp.location ? ` (${exp.location})` : ''} [${exp.startDate || ''} - ${exp.endDate || 'Present'}]`,
         );
         for (const b of exp.bullets || []) {
-          lines.push(`• ${b}`);
+          lines.push(`• ${b.replace(/\*\*/g, '')}`);
         }
       }
     }
@@ -75,10 +75,10 @@ export class ResumeService {
           : '';
         lines.push(`${proj.name}${tech}${proj.link ? ` (${proj.link})` : ''}`);
         if (proj.description && (!proj.bullets || proj.bullets.length === 0)) {
-          lines.push(`• ${proj.description}`);
+          lines.push(`• ${proj.description.replace(/\*\*/g, '')}`);
         }
         for (const b of proj.bullets || []) {
-          lines.push(`• ${b}`);
+          lines.push(`• ${b.replace(/\*\*/g, '')}`);
         }
       }
     }

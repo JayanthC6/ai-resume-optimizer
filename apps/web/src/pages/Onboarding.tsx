@@ -1615,37 +1615,70 @@ export default function OnboardingPage() {
                       {/* Experience Bullets */}
                       {(structuredResume.experience?.length ?? 0) > 0 && (
                         <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-3">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            Experience Bullets (1 per line)
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              Experience Bullets (1 per line)
+                            </p>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/70 rounded-lg px-2.5 py-1.5 border border-slate-200 dark:border-slate-800">
+                            Tip: Highlight text &amp; click <strong>Bold Selection</strong>, or wrap words in <code>**double asterisks**</code>.
                           </p>
-                          {structuredResume.experience.map((exp, idx) => (
-                            <div key={idx} className="space-y-1">
-                              <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                                {exp.title} — {exp.company}
-                              </span>
-                              <Textarea
-                                value={(exp.bullets || []).join('\n')}
-                                onChange={(e) =>
-                                  setStructuredResume((prev) => {
-                                    if (!prev) return prev;
-                                    const nextExp = prev.experience.map((item, i) =>
-                                      i === idx
-                                        ? {
-                                            ...item,
-                                            bullets: e.target.value
-                                              .split('\n')
-                                              .map((l) => l.trim())
-                                              .filter(Boolean),
-                                          }
-                                        : item,
-                                    );
-                                    return { ...prev, experience: nextExp };
-                                  })
-                                }
-                                className="min-h-[84px] text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
-                              />
-                            </div>
-                          ))}
+                          {structuredResume.experience.map((exp, idx) => {
+                            const textareaId = `edit-exp-bullets-${idx}`;
+                            const applyExpBullets = (raw: string) =>
+                              setStructuredResume((prev) => {
+                                if (!prev) return prev;
+                                const nextExp = prev.experience.map((item, i) =>
+                                  i === idx
+                                    ? {
+                                        ...item,
+                                        bullets: raw
+                                          .split('\n')
+                                          .map((l) => l.trim())
+                                          .filter(Boolean),
+                                      }
+                                    : item,
+                                );
+                                return { ...prev, experience: nextExp };
+                              });
+
+                            return (
+                              <div key={idx} className="space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                                    {exp.title} — {exp.company}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const el = document.getElementById(textareaId) as HTMLTextAreaElement | null;
+                                      if (!el) return;
+                                      const start = el.selectionStart ?? 0;
+                                      const end = el.selectionEnd ?? 0;
+                                      if (start === end) return;
+                                      const val = el.value;
+                                      const selected = val.slice(start, end);
+                                      const wrapped =
+                                        selected.startsWith('**') && selected.endsWith('**')
+                                          ? selected.slice(2, -2)
+                                          : `**${selected}**`;
+                                      applyExpBullets(val.slice(0, start) + wrapped + val.slice(end));
+                                    }}
+                                    className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700 hover:border-blue-400 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                    title="Select text inside the box below, then click to bold"
+                                  >
+                                    B Bold Selection
+                                  </button>
+                                </div>
+                                <Textarea
+                                  id={textareaId}
+                                  value={(exp.bullets || []).join('\n')}
+                                  onChange={(e) => applyExpBullets(e.target.value)}
+                                  className="min-h-[84px] text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                                />
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
 
@@ -1655,34 +1688,62 @@ export default function OnboardingPage() {
                           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Project Bullets (1 per line)
                           </p>
-                          {(structuredResume.projects || []).map((proj, idx) => (
-                            <div key={idx} className="space-y-1">
-                              <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                                {proj.name}
-                              </span>
-                              <Textarea
-                                value={(proj.bullets || []).join('\n')}
-                                onChange={(e) =>
-                                  setStructuredResume((prev) => {
-                                    if (!prev) return prev;
-                                    const nextProj = (prev.projects || []).map((item, i) =>
-                                      i === idx
-                                        ? {
-                                            ...item,
-                                            bullets: e.target.value
-                                              .split('\n')
-                                              .map((l) => l.trim())
-                                              .filter(Boolean),
-                                          }
-                                        : item,
-                                    );
-                                    return { ...prev, projects: nextProj };
-                                  })
-                                }
-                                className="min-h-[76px] text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
-                              />
-                            </div>
-                          ))}
+                          {(structuredResume.projects || []).map((proj, idx) => {
+                            const textareaId = `edit-proj-bullets-${idx}`;
+                            const applyProjBullets = (raw: string) =>
+                              setStructuredResume((prev) => {
+                                if (!prev) return prev;
+                                const nextProj = (prev.projects || []).map((item, i) =>
+                                  i === idx
+                                    ? {
+                                        ...item,
+                                        bullets: raw
+                                          .split('\n')
+                                          .map((l) => l.trim())
+                                          .filter(Boolean),
+                                      }
+                                    : item,
+                                );
+                                return { ...prev, projects: nextProj };
+                              });
+
+                            return (
+                              <div key={idx} className="space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                                    {proj.name}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const el = document.getElementById(textareaId) as HTMLTextAreaElement | null;
+                                      if (!el) return;
+                                      const start = el.selectionStart ?? 0;
+                                      const end = el.selectionEnd ?? 0;
+                                      if (start === end) return;
+                                      const val = el.value;
+                                      const selected = val.slice(start, end);
+                                      const wrapped =
+                                        selected.startsWith('**') && selected.endsWith('**')
+                                          ? selected.slice(2, -2)
+                                          : `**${selected}**`;
+                                      applyProjBullets(val.slice(0, start) + wrapped + val.slice(end));
+                                    }}
+                                    className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700 hover:border-blue-400 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                    title="Select text inside the box below, then click to bold"
+                                  >
+                                    B Bold Selection
+                                  </button>
+                                </div>
+                                <Textarea
+                                  id={textareaId}
+                                  value={(proj.bullets || []).join('\n')}
+                                  onChange={(e) => applyProjBullets(e.target.value)}
+                                  className="min-h-[76px] text-xs bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                                />
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
 

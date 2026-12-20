@@ -1635,6 +1635,8 @@ CRITICAL RULES:
    - Group ONLY the candidate's provided skills into logical categories (e.g., "Languages", "Frameworks & Libraries", "Databases & Tools", or "Core Competencies"). Never add skills they did not list.
 4. PRESERVE LINKS EXACTLY:
    - Copy provided LinkedIn, GitHub, Portfolio, Additional Profile Links (HackerRank, LeetCode, etc.), and Project URLs verbatim if present, otherwise leave empty string "".
+5. BOLD KEY HIGHLIGHTS IN BULLETS:
+   - Wrap 1 to 2 high-value technologies, architectures, or concrete outcomes per bullet inside **double asterisks** (e.g., "Built **JWT-secured REST APIs** with **Java Spring Boot**", or "Solved **200+ DSA problems** across LeetCode and HackerRank") so recruiters catch impact immediately.
 
 CANDIDATE INPUT PROFILE (JSON):
 ${JSON.stringify(profile, null, 2)}

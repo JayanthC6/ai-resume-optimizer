@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import * as vm from 'vm';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import {
@@ -6,16 +6,18 @@ import {
   GithubAnalyzerResult,
   InterviewQuestionSet,
   OnboardingProfileInput,
+  RoadmapResource,
   SkillGapRoadmap,
   SkepticAuditResult,
   StructuredResume,
 } from '@repo/types';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
 
-  constructor() {}
+  constructor(@Optional() private readonly redisService?: RedisService) {}
 
   private getJsonModel(modelName: string) {
     const apiKey = process.env.GOOGLE_API_KEY || '';
@@ -568,6 +570,147 @@ ${rawText}
     }
   }
 
+  private decodeBasicHtmlEntities(text: string): string {
+    return text
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>');
+  }
+
+  private async getCachedOrFetchResource(
+    cacheKey: string,
+    ttlSeconds: number,
+    fetcher: () => Promise<{ resource: RoadmapResource; cacheable: boolean }>,
+  ): Promise<RoadmapResource> {
+    if (this.redisService) {
+      try {
+        const cached = await this.redisService.get(cacheKey);
+        if (cached) {
+          return JSON.parse(cached) as RoadmapResource;
+        }
+      } catch (err: any) {
+        this.logger.warn(`Redis read skipped for ${cacheKey}: ${err?.message || err}`);
+      }
+    }
+
+    const { resource, cacheable } = await fetcher();
+    if (cacheable && this.redisService) {
+      try {
+        await this.redisService.set(cacheKey, JSON.stringify(resource), ttlSeconds);
+      } catch (err: any) {
+        this.logger.warn(`Redis write skipped for ${cacheKey}: ${err?.message || err}`);
+      }
+    }
+    return resource;
+  }
+
+  private async fetchYoutubeRoadmapResource(query: string): Promise<RoadmapResource> {
+    const cleanQuery = query.trim();
+    const fallback: RoadmapResource = {
+      title: `${cleanQuery} (YouTube Tutorials)`,
+      url: `https://www.youtube.com/results?search_query=${encodeURIComponent(cleanQuery)}`,
+      type: 'YouTube',
+      meta: 'YouTube Search',
+    };
+    if (!cleanQuery) return fallback;
+
+    const apiKey = (process.env.YOUTUBE_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+    const cacheKey = `roadmap:yt:v1:${cleanQuery.toLowerCase()}`;
+
+    return this.getCachedOrFetchResource(cacheKey, 60 * 60 * 24 * 7, async () => {
+      if (!apiKey) return { resource: fallback, cacheable: false };
+      try {
+        const endpoint =
+          `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1` +
+          `&order=relevance&videoEmbeddable=true&q=${encodeURIComponent(cleanQuery)}&key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(endpoint, { signal: AbortSignal.timeout(5000) });
+        if (!res.ok) {
+          this.logger.warn(`YouTube search API returned ${res.status} for "${cleanQuery}"`);
+          return { resource: fallback, cacheable: false };
+        }
+        const data: any = await res.json();
+        const item = Array.isArray(data?.items) ? data.items[0] : null;
+        const videoId = item?.id?.videoId;
+        const title = item?.snippet?.title;
+        if (!videoId || !title) {
+          return { resource: fallback, cacheable: false };
+        }
+        return {
+          cacheable: true,
+          resource: {
+            title: this.decodeBasicHtmlEntities(String(title)),
+            url: `https://www.youtube.com/watch?v=${videoId}`,
+            type: 'YouTube',
+            meta: item?.snippet?.channelTitle ? String(item.snippet.channelTitle) : 'YouTube',
+          },
+        };
+      } catch (err: any) {
+        this.logger.warn(`YouTube fetch failed for "${cleanQuery}": ${err?.message || err}`);
+        return { resource: fallback, cacheable: false };
+      }
+    });
+  }
+
+  private formatStars(count: number): string {
+    if (count >= 1000) {
+      return `★ ${(count / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+    }
+    return `★ ${count}`;
+  }
+
+  private async fetchGithubRoadmapResource(query: string): Promise<RoadmapResource> {
+    const cleanQuery = query.trim();
+    const fallback: RoadmapResource = {
+      title: `${cleanQuery} (GitHub Repositories)`,
+      url: `https://github.com/search?q=${encodeURIComponent(cleanQuery)}&type=repositories&s=stars`,
+      type: 'GitHub',
+      meta: 'GitHub Search',
+    };
+    if (!cleanQuery) return fallback;
+
+    const token = (process.env.GITHUB_TOKEN || '').trim();
+    const cacheKey = `roadmap:gh:v1:${cleanQuery.toLowerCase()}`;
+
+    return this.getCachedOrFetchResource(cacheKey, 60 * 60 * 24 * 7, async () => {
+      try {
+        const headers: Record<string, string> = {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'HiredLens-SkillRoadmap',
+        };
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+        const endpoint = `https://api.github.com/search/repositories?q=${encodeURIComponent(cleanQuery)}&sort=stars&order=desc&per_page=1`;
+        const res = await fetch(endpoint, { headers, signal: AbortSignal.timeout(5000) });
+        if (!res.ok) {
+          this.logger.warn(`GitHub search API returned ${res.status} for "${cleanQuery}"`);
+          return { resource: fallback, cacheable: false };
+        }
+        const data: any = await res.json();
+        const repo = Array.isArray(data?.items) ? data.items[0] : null;
+        if (!repo?.html_url || !repo?.full_name) {
+          return { resource: fallback, cacheable: false };
+        }
+        const stars = typeof repo.stargazers_count === 'number' ? this.formatStars(repo.stargazers_count) : '';
+        const lang = repo.language ? ` • ${repo.language}` : '';
+        return {
+          cacheable: true,
+          resource: {
+            title: String(repo.full_name),
+            url: String(repo.html_url),
+            type: 'GitHub',
+            meta: `${stars}${lang}`.trim() || 'GitHub Repo',
+          },
+        };
+      } catch (err: any) {
+        this.logger.warn(`GitHub fetch failed for "${cleanQuery}": ${err?.message || err}`);
+        return { resource: fallback, cacheable: false };
+      }
+    });
+  }
+
   async generateSkillGapRoadmap(
     rawText: string,
     jobTitle: string,
@@ -585,10 +728,12 @@ Output MUST be valid JSON using this schema exactly:
     {
       "timeframe": "30_days" | "60_days" | "90_days",
       "goals": string[],
+      "youtubeQuery": "Concise YouTube search query for the best crash course/tutorial on this phase's core skill gap",
+      "githubQuery": "2-4 concise GitHub search keywords (e.g. 'docker compose starter' or 'nestjs jest testing') to find a top practice/example repo",
       "learningResources": [
         {
-          "title": "Clear curriculum or documentation title",
-          "url": "https://... valid official documentation, tutorial, or course URL",
+          "title": "Clear official documentation or course title",
+          "url": "https://... valid official documentation URL",
           "type": "Course" | "Documentation" | "Tutorial"
         }
       ],
@@ -604,26 +749,64 @@ Resume: ${rawText}
 
       const result = await this.generateJson(prompt);
       if (result && Array.isArray(result.phases)) {
-        result.phases = result.phases.map((p: any) => ({
-          ...p,
-          learningResources: Array.isArray(p.learningResources)
-            ? p.learningResources.map((res: any) => {
-                if (typeof res === 'object' && res?.title) {
+        const missingList = Array.isArray(result.missingSkills) ? result.missingSkills : [];
+        result.phases = await Promise.all(
+          result.phases.map(async (p: any, idx: number) => {
+            const fallbackTopic =
+              (typeof missingList[idx] === 'string' && missingList[idx]) ||
+              (Array.isArray(p?.goals) && typeof p.goals[0] === 'string' ? p.goals[0] : jobTitle);
+            const ytQuery =
+              typeof p?.youtubeQuery === 'string' && p.youtubeQuery.trim()
+                ? p.youtubeQuery.trim()
+                : `${fallbackTopic} full tutorial crash course`;
+            const ghQuery =
+              typeof p?.githubQuery === 'string' && p.githubQuery.trim()
+                ? p.githubQuery.trim()
+                : `${fallbackTopic} example project`;
+
+            const [ytResource, ghResource] = await Promise.all([
+              this.fetchYoutubeRoadmapResource(ytQuery),
+              this.fetchGithubRoadmapResource(ghQuery),
+            ]);
+
+            const docResources: RoadmapResource[] = Array.isArray(p.learningResources)
+              ? p.learningResources.map((res: any) => {
+                  if (typeof res === 'object' && res?.title) {
+                    return {
+                      title: String(res.title),
+                      url:
+                        typeof res.url === 'string' && /^https?:\/\//i.test(res.url)
+                          ? res.url
+                          : `https://www.google.com/search?q=${encodeURIComponent(String(res.title) + ' official documentation')}`,
+                      type: res.type || 'Documentation',
+                      meta: 'Official Docs',
+                    };
+                  }
+                  const title = String(res);
                   return {
-                    title: res.title,
-                    url: res.url || `https://www.google.com/search?q=${encodeURIComponent(res.title + ' official tutorial')}`,
-                    type: res.type || 'Documentation',
+                    title,
+                    url: `https://www.google.com/search?q=${encodeURIComponent(title + ' official documentation')}`,
+                    type: 'Documentation',
+                    meta: 'Official Docs',
                   };
-                }
-                const title = String(res);
-                return {
-                  title,
-                  url: `https://www.google.com/search?q=${encodeURIComponent(title + ' official tutorial')}`,
-                  type: 'Documentation',
-                };
-              })
-            : [],
-        }));
+                })
+              : [];
+
+            const combined = [ytResource, ghResource, ...docResources];
+            const seenUrls = new Set<string>();
+            const deduped = combined.filter((item) => {
+              if (!item.url || seenUrls.has(item.url)) return false;
+              seenUrls.add(item.url);
+              return true;
+            });
+
+            const { youtubeQuery: _ytq, githubQuery: _ghq, ...cleanPhase } = p;
+            return {
+              ...cleanPhase,
+              learningResources: deduped,
+            };
+          }),
+        );
       }
       return result;
     } catch (error: any) {

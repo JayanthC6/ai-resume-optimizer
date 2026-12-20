@@ -1,4 +1,5 @@
-import { Map, CheckCircle2, Lock, ChevronRight, BookOpen, FileText, Sparkles, RefreshCw, ExternalLink } from 'lucide-react';
+import { useState } from 'react';
+import { Map, CheckCircle2, Lock, ChevronRight, ChevronDown, BookOpen, FileText, Sparkles, RefreshCw, ExternalLink, Play, GitBranch } from 'lucide-react';
 import type { SkillGapRoadmap } from '@repo/types';
 
 type Props = {
@@ -53,7 +54,19 @@ function getResourceType(resource: any, index: number): string {
   if (typeof resource === 'object' && resource?.type) {
     return resource.type;
   }
+  const url = typeof resource === 'object' && resource?.url ? String(resource.url).toLowerCase() : '';
+  if (url.includes('youtube.com') || url.includes('youtu.be')) return 'YouTube';
+  if (url.includes('github.com')) return 'GitHub';
   return index === 0 ? 'Course' : 'Documentation';
+}
+
+function getResourceSubtitle(resource: any, type: string): string {
+  if (typeof resource === 'object' && resource?.meta) {
+    return String(resource.meta);
+  }
+  if (type === 'YouTube') return 'YouTube Video';
+  if (type === 'GitHub') return 'GitHub Repository';
+  return `${type} • Official`;
 }
 
 const PHASE_HOURS = [8, 12, 10, 6];
@@ -64,6 +77,11 @@ const CARD_BG = '#161b27';
 const BORDER = 'rgba(255,255,255,0.06)';
 
 export function RoadmapPanel({ skillGapRoadmap, isGenerating, onGenerate }: Props) {
+  const [expandedPhases, setExpandedPhases] = useState<Record<number, boolean>>({ 1: true });
+
+  const togglePhase = (idx: number) => {
+    setExpandedPhases((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  };
 
   /* ── Empty / generate state ── */
   if (!skillGapRoadmap) {
@@ -110,9 +128,20 @@ export function RoadmapPanel({ skillGapRoadmap, isGenerating, onGenerate }: Prop
     <div className="flex flex-col gap-6">
 
       {/* ── Header ── */}
-      <div>
-        <h1 className="text-2xl font-extrabold text-white">Skill Roadmap</h1>
-        <p className="text-xs uppercase tracking-widest text-slate-500 mt-1">AI Career Intelligence</p>
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-extrabold text-white">Skill Roadmap</h1>
+          <p className="text-xs uppercase tracking-widest text-slate-500 mt-1">AI Career Intelligence</p>
+        </div>
+        <button
+          onClick={onGenerate}
+          disabled={isGenerating}
+          className="flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/10 disabled:opacity-50"
+          style={{ background: 'rgba(255,255,255,0.04)', border: `1px solid ${BORDER}` }}
+        >
+          <RefreshCw className={`h-3.5 w-3.5 text-blue-400 ${isGenerating ? 'animate-spin' : ''}`} />
+          {isGenerating ? 'Refreshing…' : 'Refresh Resources'}
+        </button>
       </div>
 
       {/* ── Hero Banner ── */}
@@ -188,6 +217,7 @@ export function RoadmapPanel({ skillGapRoadmap, isGenerating, onGenerate }: Prop
             const isLocked = status === 'locked';
             const isActive = status === 'in-progress';
             const isDone = status === 'completed';
+            const isExpanded = expandedPhases[i] ?? isActive;
 
             return (
               <div
@@ -196,11 +226,15 @@ export function RoadmapPanel({ skillGapRoadmap, isGenerating, onGenerate }: Prop
                 style={{
                   background: CARD_BG,
                   border: isActive ? '1px solid rgba(37,99,235,0.35)' : `1px solid ${BORDER}`,
-                  opacity: isLocked ? 0.7 : 1,
+                  opacity: isLocked && !isExpanded ? 0.8 : 1,
                 }}
               >
-                {/* Card header */}
-                <div className="flex items-center justify-between px-6 py-4">
+                {/* Card header (clickable to expand/collapse resources) */}
+                <button
+                  type="button"
+                  onClick={() => togglePhase(i)}
+                  className="w-full text-left flex items-center justify-between px-6 py-4 cursor-pointer hover:bg-white/[0.02] rounded-t-2xl transition"
+                >
                   <div className="flex items-center gap-3">
                     <span
                       className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest"
@@ -210,13 +244,13 @@ export function RoadmapPanel({ skillGapRoadmap, isGenerating, onGenerate }: Prop
                         border: isDone ? '1px solid rgba(16,185,129,0.25)' : isActive ? '1px solid rgba(37,99,235,0.3)' : `1px solid ${BORDER}`,
                       }}
                     >
-                      {isDone ? 'Completed' : isActive ? 'In Progress' : 'Locked'}
+                      {isDone ? 'Completed' : isActive ? 'In Progress' : 'Upcoming'}
                     </span>
                     {isActive && (
                       <span className="text-xs font-semibold text-blue-400">Active Focus</span>
                     )}
-                    {isDone && (
-                      <span className="text-xs text-slate-500">Last updated 2 days ago</span>
+                    {!isActive && (
+                      <span className="text-xs text-slate-500">{formatTimeframe(phase.timeframe)}</span>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
@@ -228,19 +262,24 @@ export function RoadmapPanel({ skillGapRoadmap, isGenerating, onGenerate }: Prop
                         border: i === 1 ? '1px solid rgba(239,68,68,0.25)' : `1px solid ${BORDER}`,
                       }}
                     >
-                      {i === 0 || i === 3 ? 'PRIORITY: HIGH' : i === 2 ? 'PRIORITY: MEDIUM' : 'PRIORITY: HIGH'}
+                      {i === 2 ? 'PRIORITY: MEDIUM' : 'PRIORITY: HIGH'}
                     </span>
                     <span className="text-xs text-slate-500 font-mono">{hours} HOURS</span>
                     {isLocked && <Lock className="h-3.5 w-3.5 text-slate-600" />}
+                    {isExpanded ? (
+                      <ChevronDown className="h-4 w-4 text-slate-400 ml-1" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-slate-500 ml-1" />
+                    )}
                   </div>
-                </div>
+                </button>
 
                 {/* Phase title */}
                 <div className="px-6 pb-2">
                   <h3 className="text-lg font-bold text-white">{phase.goals?.[0] ?? `${formatTimeframe(phase.timeframe)} Goals`}</h3>
-                  {isActive && (
+                  {isExpanded && phase.goals?.length > 1 && (
                     <p className="text-sm text-slate-400 mt-2 leading-relaxed">
-                      {phase.goals?.[1] ?? 'Mastering key competencies essential for high-end engineering roles.'}
+                      {phase.goals.slice(1).join(' • ')}
                     </p>
                   )}
                 </div>
@@ -261,15 +300,22 @@ export function RoadmapPanel({ skillGapRoadmap, isGenerating, onGenerate }: Prop
                   </div>
                 </div>
 
-                {/* Expanded content for active phase */}
-                {isActive && (
+                {/* Expanded resources (available for every phase) */}
+                {isExpanded && (
                   <div className="border-t flex flex-col gap-4 px-6 py-5" style={{ borderColor: BORDER }}>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Recommended Resources</p>
-                    <div className="grid grid-cols-2 gap-3">
-                      {phase.learningResources.slice(0, 2).map((res, ri) => {
+                    <div className="flex items-center justify-between">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                        Recommended Resources ({phase.learningResources.length})
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {phase.learningResources.map((res, ri) => {
                         const url = getResourceUrl(res);
                         const title = getResourceTitle(res);
                         const type = getResourceType(res, ri);
+                        const subtitle = getResourceSubtitle(res, type);
+                        const isYoutube = type === 'YouTube';
+                        const isGithub = type === 'GitHub';
 
                         return (
                           <a
@@ -281,29 +327,80 @@ export function RoadmapPanel({ skillGapRoadmap, isGenerating, onGenerate }: Prop
                             style={{ background: 'rgba(255,255,255,0.03)', border: `1px solid ${BORDER}` }}
                             title={`Open ${title}`}
                           >
-                            <div className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition group-hover:scale-105" style={{ background: ri === 0 ? 'rgba(37,99,235,0.15)' : 'rgba(255,255,255,0.05)' }}>
-                              {ri === 0 ? <BookOpen className="h-4 w-4 text-blue-400" /> : <FileText className="h-4 w-4 text-slate-400" />}
+                            <div
+                              className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition group-hover:scale-105"
+                              style={{
+                                background: isYoutube
+                                  ? 'rgba(239,68,68,0.16)'
+                                  : isGithub
+                                    ? 'rgba(168,85,247,0.16)'
+                                    : ri % 2 === 0
+                                      ? 'rgba(37,99,235,0.15)'
+                                      : 'rgba(255,255,255,0.05)',
+                              }}
+                            >
+                              {isYoutube ? (
+                                <Play className="h-4 w-4 text-red-400" />
+                              ) : isGithub ? (
+                                <GitBranch className="h-4 w-4 text-purple-400" />
+                              ) : ri % 2 === 0 ? (
+                                <BookOpen className="h-4 w-4 text-blue-400" />
+                              ) : (
+                                <FileText className="h-4 w-4 text-slate-400" />
+                              )}
                             </div>
                             <div className="flex-1 min-w-0">
                               <p className="text-xs font-semibold text-white leading-tight line-clamp-2 group-hover:text-blue-300 transition">{title}</p>
-                              <div className="flex items-center gap-1.5 mt-1">
-                                <span className="text-[10px] text-slate-500">{type} • Official</span>
-                                <ExternalLink className="h-3 w-3 text-slate-500 group-hover:text-blue-400 transition shrink-0" />
+                              <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                                <span
+                                  className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider"
+                                  style={{
+                                    background: isYoutube
+                                      ? 'rgba(239,68,68,0.14)'
+                                      : isGithub
+                                        ? 'rgba(168,85,247,0.14)'
+                                        : 'rgba(37,99,235,0.14)',
+                                    color: isYoutube ? '#f87171' : isGithub ? '#c084fc' : '#60a5fa',
+                                  }}
+                                >
+                                  {type}
+                                </span>
+                                <span className="text-[10px] text-slate-400 truncate">{subtitle}</span>
+                                <ExternalLink className="h-3 w-3 text-slate-500 group-hover:text-blue-400 transition shrink-0 ml-auto" />
                               </div>
                             </div>
                           </a>
                         );
                       })}
                     </div>
+
+                    {Array.isArray(phase.miniProjects) && phase.miniProjects.length > 0 && (
+                      <div className="pt-1">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500 mb-2">
+                          Hands-On Practice
+                        </p>
+                        <ul className="space-y-1.5">
+                          {phase.miniProjects.map((proj, pi) => (
+                            <li key={pi} className="text-xs text-slate-300 flex items-start gap-2">
+                              <span className="text-blue-400 mt-0.5">•</span>
+                              <span>{proj}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* View notes (completed) */}
-                {isDone && (
+                {!isExpanded && (
                   <div className="px-6 pb-4">
-                    <button className="flex items-center gap-1.5 text-xs font-semibold text-blue-400 hover:text-blue-300 transition">
+                    <button
+                      type="button"
+                      onClick={() => togglePhase(i)}
+                      className="flex items-center gap-1.5 text-xs font-semibold text-blue-400 hover:text-blue-300 transition"
+                    >
                       <ChevronRight className="h-3.5 w-3.5" />
-                      View Notes
+                      View {phase.learningResources?.length || 0} Resources (YouTube, GitHub & Docs)
                     </button>
                   </div>
                 )}

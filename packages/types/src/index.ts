@@ -178,7 +178,8 @@ export interface RewriteSuggestions {
 export interface RoadmapResource {
   title: string;
   url: string;
-  type?: 'Course' | 'Documentation' | 'Tutorial';
+  type?: 'YouTube' | 'GitHub' | 'Course' | 'Documentation' | 'Tutorial';
+  meta?: string;
 }
 
 export interface RoadmapPhase {
